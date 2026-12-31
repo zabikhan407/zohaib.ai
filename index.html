@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal AI Key Detector & Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; height: 100dvh; }
+    .top-panel {
+      background: #161b22; border-bottom: 1px solid #30363d; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, button, textarea {
+      background: #0d1117; color: #e6edf3; border: 1px solid #30363d;
+      border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+    }
+    input.grow { flex: 1; min-width: 180px; }
+    button { background: #238636; border-color: #2ea043; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.blue { background: #1f6feb; border-color: #388bfd; }
+    button.gray { background: #21262d; border-color: #30363d; }
+    #status { font-size: 12px; color: #8b949e; }
+    #status.ok { color: #3fb950; font-weight: 600; }
+    #status.bad { color: #f85149; }
+    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .user { align-self: flex-end; background: #1f6feb; color: #fff; }
+    .bot { align-self: flex-start; background: #161b22; border: 1px solid #30363d; }
+    .err { align-self: center; background: #3d1418; border: 1px solid #f85149; color: #ffa198; font-size: 13px; }
+    form { display: flex; gap: 8px; padding: 12px 14px; background: #161b22; border-top: 1px solid #30363d; }
+    textarea { flex: 1; resize: none; max-height: 110px; }
+  </style>
+</head>
+<body>
+  <div class="top-panel">
+    <div class="row">
+      <input id="apiKey" class="grow" type="password" placeholder="Yahan apni API Key paste karein (sk-...)" />
+      <input id="customUrl" style="width: 190px;" type="text" placeholder="Optional Custom Base URL" />
+      <button type="button" id="detectBtn" onclick="detectKey()">Detect & Load Models</button>
+    </div>
+    <div class="row">
+      <select id="modelSelect" class="grow" disabled><option value="">Pehle key detect karein...</option></select>
+      <button type="button" class="gray" onclick="clearChat()">Clear</button>
+    </div>
+    <div id="status">Apni API key paste kar ke "Detect & Load Models" dabayein.</div>
+  </div>
+
+  <div id="chat"></div>
+
+  <form id="chatForm">
+    <textarea id="prompt" rows="1" placeholder="Pehle key detect karein, phir message likhein..."></textarea>
+    <button type="submit" id="sendBtn" class="blue" disabled>Send</button>
+  </form>
+
+  <script>
+    let currentConfig = null;
+    let history = [];
+
+    const statusEl = document.getElementById("status");
+    const modelSelect = document.getElementById("modelSelect");
+    const sendBtn = document.getElementById("sendBtn");
+    const detectBtn = document.getElementById("detectBtn");
+    const chatBox = document.getElementById("chat");
+    const promptInput = document.getElementById("prompt");
+
+    function addMsg(text, cls) {
+      const d = document.createElement("div");
+      d.className = "msg " + cls;
+      d.textContent = text;
+      chatBox.appendChild(d);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return d;
+    }
+
+    function clearChat() { history = []; chatBox.innerHTML = ""; }
+
+    async function detectKey() {
+      const apiKey = document.getElementById("apiKey").value.trim();
+      const customBaseUrl = document.getElementById("customUrl").value.trim();
+      if (!apiKey) return alert("Pehle API key daalein!");
+
+      detectBtn.disabled = true;
+      statusEl.className = "";
+      statusEl.textContent = "Check kar raha hoon ke key kis provider ki hai...";
+
+      try {
+        const res = await fetch("/api/universal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "detect", apiKey, customBaseUrl })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.detected) {
+          statusEl.className = "bad";
+          statusEl.textContent = data.error || "Key detect nahi ho saki.";
+          modelSelect.disabled = true;
+          sendBtn.disabled = true;
+          return;
+        }
+
+        currentConfig = { apiKey, providerType: data.type, baseUrl: data.baseUrl };
+        modelSelect.innerHTML = "";
+        data.models.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          modelSelect.appendChild(opt);
+        });
+        modelSelect.disabled = false;
+        sendBtn.disabled = false;
+        statusEl.className = "ok";
+        statusEl.textContent = `Detected: ${data.provider} (${data.models.length} models mil gaye!)`;
+      } catch (e) {
+        statusEl.className = "bad";
+        statusEl.textContent = "Error: " + e.message;
+      } finally {
+        detectBtn.disabled = false;
+      }
+    }
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentConfig) return;
+      const text = promptInput.value.trim();
+      if (!text) return;
+
+      addMsg(text, "user");
+      history.push({ role: "user", content: text });
+      promptInput.value = "";
+      sendBtn.disabled = true;
+      const loading = addMsg("Jawab likh raha hoon...", "bot");
+
+      try {
+        const res = await fetch("/api/universal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "chat",
+            ...currentConfig,
+            model: modelSelect.value,
+            messages: history
+          })
+        });
+        const data = await res.json();
+        loading.remove();
+        if (!res.ok || data.error) {
+          addMsg("Error: " + (data.error || "Failed"), "err");
+        } else {
+          addMsg(data.reply, "bot");
+          history.push({ role: "assistant", content: data.reply });
+        }
+      } catch (err) {
+        loading.remove();
+        addMsg("Network Error: " + err.message, "err");
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("chatForm").dispatchEvent(new Event("submit"));
+      }
+    });
+  </script>
+</body>
+</html>
