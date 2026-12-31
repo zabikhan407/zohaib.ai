@@ -3,22 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>⚡ Zohaib AI Studio</title>
+  <title>⚡ Zohaib AI Pro Studio</title>
   <style>
     :root {
-      --bg: #050811;
-      --panel: rgba(13, 19, 36, 0.92);
-      --border: rgba(56, 189, 248, 0.28);
+      --bg: #040711;
+      --panel: rgba(11, 17, 34, 0.94);
+      --border: rgba(56, 189, 248, 0.34);
       --neon: #38bdf8;
-      --neon-purple: #a855f7;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --violet: #a855f7;
+      --gold: #facc15;
+      --text: #f8fafc;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body {
       background:
-        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 40%),
-        radial-gradient(circle at 85% 90%, rgba(168, 85, 247, 0.14), transparent 45%),
+        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.18), transparent 42%),
+        radial-gradient(circle at 88% 85%, rgba(168, 85, 247, 0.18), transparent 45%),
         var(--bg);
       color: var(--text);
       display: flex;
@@ -27,97 +27,141 @@
       overflow: hidden;
     }
 
-    /* Top Bar */
+    /* Sticky Persistent New Model Popup */
+    #livePopup {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: linear-gradient(90deg, rgba(234, 179, 8, 0.25), rgba(56, 189, 248, 0.25));
+      border-bottom: 2px solid var(--gold);
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.35);
+      z-index: 30;
+      animation: slideDown 0.25s ease;
+    }
+    #livePopup.show { display: flex; }
+    .popup-text {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fef08a;
+      text-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+      line-height: 1.4;
+    }
+    .popup-close {
+      background: #dc2626;
+      color: #fff;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    @keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+
+    /* Navbar */
     .navbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 14px;
+      padding: 11px 14px;
       background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      box-shadow: 0 4px 20px rgba(56, 189, 248, 0.12);
-      backdrop-filter: blur(12px);
-      z-index: 10;
+      border-bottom: 1.5px solid var(--border);
+      box-shadow: 0 4px 25px rgba(56, 189, 248, 0.16);
+      backdrop-filter: blur(14px);
+      z-index: 20;
     }
     .brand {
       font-size: 18px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      background: linear-gradient(90deg, #38bdf8, #e0f2fe, #c084fc);
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      background: linear-gradient(90deg, #38bdf8, #ffffff, #c084fc);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.65));
     }
-    .nav-btns { display: flex; gap: 8px; }
+    .nav-btns { display: flex; gap: 6px; }
 
-    /* Collapsible Control Drawer */
+    /* Control Drawer */
     .top-panel {
-      background: rgba(10, 15, 30, 0.96);
-      border-bottom: 1px solid var(--border);
+      background: rgba(8, 13, 27, 0.97);
+      border-bottom: 1.5px solid var(--border);
       padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 9px;
-      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.45);
-      transition: all 0.25s ease;
-      max-height: 60vh;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      max-height: 64vh;
       overflow-y: auto;
     }
     .top-panel.collapsed { display: none; }
 
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
 
     input, select, button, textarea {
-      background: #090e1c;
+      background: #070b17;
       color: #f8fafc;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1.5px solid rgba(56, 189, 248, 0.34);
       border-radius: 10px;
-      padding: 9px 12px;
+      padding: 9px 11px;
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 700;
       outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s, transform 0.1s;
+      transition: all 0.2s ease;
     }
     input:focus, select:focus, textarea:focus {
       border-color: var(--neon);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
     }
     input.grow, select.grow { flex: 1; min-width: 145px; }
 
     button {
       cursor: pointer;
-      font-weight: 700;
+      font-weight: 800;
       border: none;
       color: #fff;
-      background: linear-gradient(135deg, #0284c7, #2563eb);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
     }
-    button:active { transform: scale(0.97); }
+    button:active { transform: scale(0.96); }
     button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
-    button.green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 0 12px rgba(16, 185, 129, 0.35); }
-    button.orange { background: linear-gradient(135deg, #d97706, #f59e0b); box-shadow: 0 0 10px rgba(245, 158, 11, 0.3); }
+    button.green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 0 14px rgba(16, 185, 129, 0.38); }
+    button.orange { background: linear-gradient(135deg, #d97706, #f59e0b); box-shadow: 0 0 12px rgba(245, 158, 11, 0.32); }
     button.gray { background: #1e293b; border: 1px solid #334155; box-shadow: none; }
     button.pill {
-      padding: 5px 10px; font-size: 12px; border-radius: 999px;
-      background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: none; color: #cbd5e1;
+      padding: 5px 10px; font-size: 11.5px; border-radius: 999px;
+      background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.32); box-shadow: none; color: #cbd5e1;
     }
     button.pill.active {
       background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
       color: #fff; border-color: transparent;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+    }
+
+    .cat-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cat-btn {
+      padding: 5px 10px; font-size: 11.5px; border-radius: 8px;
+      background: #0d1426; border: 1px solid rgba(148, 163, 184, 0.3); box-shadow: none; color: #cbd5e1;
+    }
+    .cat-btn.active {
+      background: linear-gradient(135deg, #06b6d4, #2563eb);
+      color: #fff; border-color: #7dd3fc;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
     }
 
     .sys-box {
       display: flex; flex-direction: column; gap: 6px;
-      padding: 8px 10px; border-radius: 10px;
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(168, 85, 247, 0.3);
+      padding: 9px 10px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1.5px solid rgba(168, 85, 247, 0.38);
     }
-    .sys-label { font-size: 12px; font-weight: 700; color: #c084fc; letter-spacing: 0.3px; }
-    #systemInput { width: 100%; resize: vertical; min-height: 46px; max-height: 110px; font-size: 12.5px; font-weight: 500; }
+    .sys-label { font-size: 12px; font-weight: 800; color: #d8b4fe; }
+    #systemInput { width: 100%; resize: vertical; min-height: 44px; max-height: 100px; font-size: 12.5px; font-weight: 600; }
 
-    #status { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.4; }
-    #status.ok { color: #34d399; text-shadow: 0 0 8px rgba(52, 211, 153, 0.35); }
+    #status { font-size: 12.5px; font-weight: 700; color: #94a3b8; line-height: 1.4; }
+    #status.ok { color: #34d399; text-shadow: 0 0 10px rgba(52, 211, 153, 0.45); }
     #status.bad { color: #fb7185; }
 
     /* Chat Area */
@@ -131,9 +175,9 @@
       scroll-behavior: smooth;
     }
     .msg {
-      max-width: 88%;
-      padding: 12px 15px;
-      border-radius: 14px;
+      max-width: 90%;
+      padding: 13px 15px;
+      border-radius: 16px;
       font-size: 15px;
       font-weight: 600;
       line-height: 1.6;
@@ -146,74 +190,126 @@
       align-self: flex-end;
       background: linear-gradient(135deg, #0284c7, #4f46e5);
       color: #ffffff;
-      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
+      box-shadow: 0 4px 18px rgba(56, 189, 248, 0.34);
       border-bottom-right-radius: 4px;
     }
     .bot {
       align-self: flex-start;
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(13, 20, 38, 0.94);
       color: #f8fafc;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.12);
+      border: 1.5px solid rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.14);
       border-bottom-left-radius: 4px;
-      text-shadow: 0 0 1px rgba(255, 255, 255, 0.15);
+      text-shadow: 0 0 2px rgba(255, 255, 255, 0.18);
     }
-    .bot strong { color: #7dd3fc; font-weight: 800; }
-    .bot code {
-      background: #020617; color: #38bdf8; padding: 2px 6px; border-radius: 5px;
-      font-family: monospace; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.25);
+    .bot strong { color: #7dd3fc; font-weight: 900; text-shadow: 0 0 8px rgba(125, 211, 252, 0.35); }
+    .bot code.inline-code {
+      background: #020617; color: #38bdf8; padding: 2px 6px; border-radius: 6px;
+      font-family: monospace; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.35);
     }
-    .bot pre {
-      background: #020617; padding: 10px; border-radius: 8px; overflow-x: auto;
-      margin: 8px 0; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 13px;
-    }
-    .bot pre code { border: none; padding: 0; background: transparent; color: #e2e8f0; }
 
-    .msg-actions {
-      margin-top: 8px; display: flex; justify-content: flex-end;
+    /* Specific Code Block with dedicated Copy Code Button */
+    .code-wrap {
+      margin: 10px 0;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      background: #020617;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.15);
     }
-    .copy-btn {
-      font-size: 11px; padding: 3px 8px; border-radius: 6px;
-      background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: #0f172a;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .code-lang {
+      font-size: 11px;
+      font-weight: 800;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .copy-code-btn {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
+    }
+    .code-wrap pre {
+      padding: 11px;
+      overflow-x: auto;
+      font-family: monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+
+    .msg-media { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg-media img { max-width: 100%; border-radius: 10px; border: 1.5px solid var(--neon); }
+    .msg-media audio { width: 100%; }
+
+    .msg-footer {
+      margin-top: 9px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .model-badge { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+    .copy-chat-btn {
+      font-size: 11px; padding: 3px 9px; border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28);
       box-shadow: none; font-weight: 700;
     }
 
     .err {
       align-self: center;
-      background: rgba(69, 10, 10, 0.9);
-      border: 1px solid #f43f5e;
+      background: rgba(69, 10, 10, 0.92);
+      border: 1.5px solid #f43f5e;
       color: #fecdd3;
       font-size: 13.5px;
-      box-shadow: 0 0 15px rgba(244, 63, 94, 0.25);
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.3);
     }
 
-    .pulse { animation: glowPulse 1.2s infinite ease-in-out; }
+    .pulse { animation: glowPulse 1.1s infinite ease-in-out; }
     @keyframes glowPulse {
-      0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.2); }
-      50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.6); }
+      0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, 0.25); }
+      50% { box-shadow: 0 0 26px rgba(56, 189, 248, 0.75); }
     }
 
-    /* Bottom Form */
+    /* Bottom Input */
     form {
       display: flex;
       gap: 8px;
       padding: 10px 14px;
       background: var(--panel);
-      border-top: 1px solid var(--border);
-      box-shadow: 0 -4px 20px rgba(56, 189, 248, 0.1);
+      border-top: 1.5px solid var(--border);
+      box-shadow: 0 -4px 24px rgba(56, 189, 248, 0.12);
       align-items: flex-end;
     }
-    #prompt {
-      flex: 1; resize: none; min-height: 42px; max-height: 120px;
-      font-size: 15px; font-weight: 600;
-    }
-    #sendBtn { height: 42px; padding: 0 18px; font-size: 14px; }
+    #prompt { flex: 1; resize: none; min-height: 44px; max-height: 120px; font-size: 15px; font-weight: 700; }
+    #sendBtn { height: 44px; padding: 0 18px; font-size: 14px; }
   </style>
 </head>
 <body>
+  <!-- Persistent Dismissible New Model Popup -->
+  <div id="livePopup">
+    <div class="popup-text" id="livePopupText">🆕 NEW MODEL LIVE!</div>
+    <button type="button" class="popup-close" onclick="dismissLivePopup()">✕ Hatao</button>
+  </div>
+
   <div class="navbar">
-    <div class="brand">⚡ ZOHAIB AI STUDIO</div>
+    <div class="brand">⚡ ZOHAIB AI PRO</div>
     <div class="nav-btns">
+      <button type="button" class="gray" style="padding:6px 10px;font-size:12px;" onclick="refreshLive()" id="liveBtn" disabled>🔄 Live</button>
       <button type="button" class="gray" style="padding:6px 10px;font-size:12px;" onclick="toggleSetup()">⚙️ Setup</button>
       <button type="button" class="gray" style="padding:6px 10px;font-size:12px;" onclick="clearChat()">🗑 Clear</button>
     </div>
@@ -222,8 +318,8 @@
   <div class="top-panel" id="topPanel">
     <div class="row">
       <input id="apiKey" class="grow" type="password" placeholder="API Key paste karein (AIza..., gsk_..., sk-...)" />
-      <input id="customUrl" style="width: 155px;" type="text" placeholder="Optional Custom URL" />
-      <button type="button" id="detectBtn" class="green" onclick="detectKey()">⚡ Detect AIs</button>
+      <input id="customUrl" style="width: 145px;" type="text" placeholder="Custom URL" />
+      <button type="button" id="detectBtn" class="green" onclick="detectKey(false)">⚡ Detect AIs</button>
     </div>
 
     <div class="row">
@@ -231,15 +327,24 @@
         <option value="">Provider...</option>
       </select>
       <select id="modelSelect" class="grow" disabled>
-        <option value="">Models...</option>
+        <option value="">Models (Latest Top)...</option>
       </select>
-      <button type="button" id="filterBtn" class="orange" disabled onclick="filterWorkingModels()">Filter Working ✅</button>
+      <button type="button" id="filterBtn" class="orange" disabled onclick="filterWorkingModels()">Filter ✅</button>
+    </div>
+
+    <!-- Category Tabs -->
+    <div class="cat-bar" id="catBar">
+      <button type="button" class="cat-btn active" onclick="setCategory('all', this)">All</button>
+      <button type="button" class="cat-btn" onclick="setCategory('chat', this)">💬 Chat</button>
+      <button type="button" class="cat-btn" onclick="setCategory('coding', this)">💻 Coding</button>
+      <button type="button" class="cat-btn" onclick="setCategory('image', this)">🖼️ Image</button>
+      <button type="button" class="cat-btn" onclick="setCategory('video', this)">🎬 Video</button>
+      <button type="button" class="cat-btn" onclick="setCategory('audio', this)">🔊 Audio</button>
+      <button type="button" class="cat-btn" onclick="setCategory('search', this)">🔎 Search</button>
     </div>
 
     <div class="sys-box">
-      <div class="row" style="justify-content: space-between;">
-        <span class="sys-label">🧠 System Instructions (AI ko batayein kaise kaam karna hai):</span>
-      </div>
+      <span class="sys-label">🧠 System Instructions (AI kaise kaam kare):</span>
       <div class="row">
         <button type="button" class="pill active" onclick="setMode('simple', this)">✨ Simple</button>
         <button type="button" class="pill" onclick="setMode('study', this)">📚 Study Mode</button>
@@ -255,22 +360,35 @@
   <div id="chat"></div>
 
   <form id="chatForm">
-    <textarea id="prompt" rows="1" placeholder="Apna sawal likhein..."></textarea>
+    <textarea id="prompt" rows="1" placeholder="Apna sawal ya image prompt likhein..."></textarea>
     <button type="submit" id="sendBtn" disabled>Send ⚡</button>
   </form>
 
   <script>
+    const CAT_LABELS = {
+      chat: "💬 Chat",
+      coding: "💻 Coding",
+      image: "🖼️ Image",
+      video: "🎬 Video",
+      audio: "🔊 Audio",
+      search: "🔎 Search"
+    };
+
     const PRESETS = {
-      simple: "You are a friendly, smart, and helpful AI assistant. Reply clearly, naturally, and accurately. If the user writes in Roman Urdu or Urdu, reply naturally in the same style so it is very easy to understand.",
-      study: "You are an expert, patient teacher and study tutor. Explain concepts step-by-step in simple words, give easy real-life examples, use clear headings and bullet points for exam preparation, and ask a quick practice question at the end if helpful.",
-      coding: "You are an expert senior programmer. Provide clean, bug-free, production-ready code with short, clear explanations and exact steps.",
+      simple: "You are a friendly, smart, and helpful AI assistant. Reply clearly, naturally, and accurately. If the user writes in Roman Urdu or Urdu, reply naturally in the same style.",
+      study: "You are an expert, patient teacher and study tutor. Explain topics step-by-step in simple words with real-life examples, clear headings, bullet points, and quick practice questions.",
+      coding: "You are an expert senior developer. Provide clean, bug-free, complete code inside fenced code blocks with short, clear explanations.",
       custom: ""
     };
 
     let detectedProviders = [];
     let currentKey = "";
+    let currentCategory = "all";
     let history = [];
+    let liveInterval = null;
 
+    const livePopup = document.getElementById("livePopup");
+    const livePopupText = document.getElementById("livePopupText");
     const topPanel = document.getElementById("topPanel");
     const statusEl = document.getElementById("status");
     const providerSelect = document.getElementById("providerSelect");
@@ -278,86 +396,97 @@
     const sendBtn = document.getElementById("sendBtn");
     const detectBtn = document.getElementById("detectBtn");
     const filterBtn = document.getElementById("filterBtn");
+    const liveBtn = document.getElementById("liveBtn");
     const systemInput = document.getElementById("systemInput");
     const chatBox = document.getElementById("chat");
     const promptInput = document.getElementById("prompt");
 
-    // Load saved system instruction or default to Simple
+    // Restore Sticky Live Alert until user explicitly dismisses it
+    const savedAlert = localStorage.getItem("zohaib_sticky_new_model");
+    if (savedAlert) {
+      livePopupText.textContent = savedAlert;
+      livePopup.classList.add("show");
+    }
+
+    function dismissLivePopup() {
+      livePopup.classList.remove("show");
+      localStorage.removeItem("zohaib_sticky_new_model");
+    }
+
+    function showLivePopup(msg) {
+      livePopupText.textContent = msg;
+      livePopup.classList.add("show");
+      localStorage.setItem("zohaib_sticky_new_model", msg);
+    }
+
+    // Load saved System Instruction
     const savedSys = localStorage.getItem("zohaib_sys_instruction");
     systemInput.value = savedSys !== null ? savedSys : PRESETS.simple;
-    systemInput.addEventListener("input", () => {
-      localStorage.setItem("zohaib_sys_instruction", systemInput.value);
-    });
+    systemInput.addEventListener("input", () => localStorage.setItem("zohaib_sys_instruction", systemInput.value));
 
     function setMode(mode, btn) {
       document.querySelectorAll(".pill").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      if (mode !== "custom") {
-        systemInput.value = PRESETS[mode];
-      } else {
-        systemInput.focus();
-      }
+      if (mode !== "custom") systemInput.value = PRESETS[mode];
+      else systemInput.focus();
       localStorage.setItem("zohaib_sys_instruction", systemInput.value);
     }
 
-    function toggleSetup() {
-      topPanel.classList.toggle("collapsed");
-    }
-
-    function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    }
-
-    function formatMarkdown(raw) {
-      const blocks = [];
-      let text = raw.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
-        blocks.push(`<pre><code>${escapeHtml(code.trim())}</code></pre>`);
-        return `@@BLOCK_${blocks.length - 1}@@`;
-      });
-      text = escapeHtml(text);
-      text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-      text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
-      text = text.replace(/\n/g, "<br>");
-      blocks.forEach((b, i) => { text = text.replace(`@@BLOCK_${i}@@`, b); });
-      return text;
-    }
-
-    function addMsg(text, cls) {
-      const d = document.createElement("div");
-      d.className = "msg " + cls;
-      if (cls === "bot") {
-        d.innerHTML = formatMarkdown(text);
-        const actions = document.createElement("div");
-        actions.className = "msg-actions";
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.className = "copy-btn";
-        copyBtn.textContent = "Copy";
-        copyBtn.onclick = () => {
-          navigator.clipboard.writeText(text);
-          copyBtn.textContent = "Copied ✓";
-          setTimeout(() => copyBtn.textContent = "Copy", 1500);
-        };
-        actions.appendChild(copyBtn);
-        d.appendChild(actions);
-      } else {
-        d.textContent = text;
-      }
-      chatBox.appendChild(d);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      return d;
-    }
-
+    function toggleSetup() { topPanel.classList.toggle("collapsed"); }
     function clearChat() { history = []; chatBox.innerHTML = ""; }
 
+    function setCategory(cat, btn) {
+      currentCategory = cat;
+      document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const p = detectedProviders[providerSelect.value];
+      if (p) populateModels(p.models);
+    }
+
     function populateModels(models) {
+      const filtered = currentCategory === "all" ? models : models.filter(m => m.category === currentCategory);
       modelSelect.innerHTML = "";
-      models.forEach(m => {
+      if (filtered.length === 0) {
         const opt = document.createElement("option");
-        opt.value = m;
-        opt.textContent = m;
+        opt.value = "";
+        opt.textContent = `Is category (${CAT_LABELS[currentCategory] || currentCategory}) mein koi model nahi`;
+        modelSelect.appendChild(opt);
+        return;
+      }
+      filtered.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.dataset.cat = m.category;
+        opt.textContent = `${m.id}  [${CAT_LABELS[m.category] || m.category}]`;
         modelSelect.appendChild(opt);
       });
+    }
+
+    function checkLiveNewModels(providers) {
+      const newlyFound = [];
+      providers.forEach(p => {
+        const storageKey = `zohaib_known_models_${p.provider}`;
+        const prevRaw = localStorage.getItem(storageKey);
+        const currentIds = p.models.map(m => m.id);
+
+        if (prevRaw) {
+          try {
+            const prevSet = new Set(JSON.parse(prevRaw));
+            const diff = p.models.filter(m => !prevSet.has(m.id));
+            if (diff.length > 0) {
+              diff.forEach(d => newlyFound.push(`${d.id} [${CAT_LABELS[d.category] || d.category}] (${p.provider})`));
+              // Put newly arrived models right at the top
+              p.models = [...diff, ...p.models.filter(m => prevSet.has(m.id))];
+            }
+          } catch {}
+        }
+        localStorage.setItem(storageKey, JSON.stringify(currentIds));
+      });
+
+      if (newlyFound.length > 0) {
+        const preview = newlyFound.slice(0, 3).join(", ") + (newlyFound.length > 3 ? ` +${newlyFound.length - 3} more` : "");
+        showLivePopup(`🆕 NEW MODEL LIVE! Auto-added: ${preview}`);
+      }
     }
 
     function onProviderChange() {
@@ -365,22 +494,27 @@
       if (!p) return;
       populateModels(p.models);
       statusEl.className = "ok";
-      statusEl.textContent = `⚡ Ready: ${p.provider} (${p.models.length} models). Default working model select ho gaya hai!`;
+      statusEl.textContent = `⚡ Ready: ${p.provider} (${p.models.length} models — Latest sab se uper).`;
     }
 
-    async function detectKey() {
+    async function detectKey(isSilentRefresh = false) {
       const apiKey = document.getElementById("apiKey").value.trim();
       const customBaseUrl = document.getElementById("customUrl").value.trim();
-      if (!apiKey) return alert("Pehle API key daalein!");
+      if (!apiKey) {
+        if (!isSilentRefresh) alert("Pehle API key daalein!");
+        return;
+      }
 
       currentKey = apiKey;
-      detectBtn.disabled = true;
-      providerSelect.disabled = true;
-      modelSelect.disabled = true;
-      filterBtn.disabled = true;
-      sendBtn.disabled = true;
-      statusEl.className = "";
-      statusEl.textContent = "⚡ Duniya ke sab AI providers par check ho raha hai...";
+      if (!isSilentRefresh) {
+        detectBtn.disabled = true;
+        providerSelect.disabled = true;
+        modelSelect.disabled = true;
+        filterBtn.disabled = true;
+        sendBtn.disabled = true;
+        statusEl.className = "";
+        statusEl.textContent = "⚡ Duniya ke sab AI check aur tarteeb se load ho rahe hain...";
+      }
 
       try {
         const res = await fetch("/api/universal", {
@@ -391,11 +525,16 @@
         const data = await res.json();
 
         if (!res.ok || !data.detected || !data.providers?.length) {
-          statusEl.className = "bad";
-          statusEl.textContent = data.error || "Kisi bhi AI par key work nahi ki.";
+          if (!isSilentRefresh) {
+            statusEl.className = "bad";
+            statusEl.textContent = data.error || "Key kisi AI par work nahi ki.";
+          }
           return;
         }
 
+        checkLiveNewModels(data.providers);
+
+        const prevSelectedModel = modelSelect.value;
         detectedProviders = data.providers;
         providerSelect.innerHTML = "";
         detectedProviders.forEach((p, idx) => {
@@ -409,19 +548,37 @@
         modelSelect.disabled = false;
         filterBtn.disabled = false;
         sendBtn.disabled = false;
+        liveBtn.disabled = false;
         onProviderChange();
+
+        if (isSilentRefresh && prevSelectedModel) {
+          const exists = Array.from(modelSelect.options).some(o => o.value === prevSelectedModel);
+          if (exists) modelSelect.value = prevSelectedModel;
+        }
+
+        // Start automatic live-check every 3 minutes while tab is open
+        if (!liveInterval) {
+          liveInterval = setInterval(() => detectKey(true), 180000);
+        }
       } catch (e) {
-        statusEl.className = "bad";
-        statusEl.textContent = "Error: " + e.message;
+        if (!isSilentRefresh) {
+          statusEl.className = "bad";
+          statusEl.textContent = "Error: " + e.message;
+        }
       } finally {
         detectBtn.disabled = false;
       }
     }
 
+    function refreshLive() {
+      statusEl.className = "";
+      statusEl.textContent = "🔄 Live naye models check ho rahe hain...";
+      detectKey(true);
+    }
+
     async function filterWorkingModels() {
       const p = detectedProviders[providerSelect.value];
       if (!p) return;
-
       const allModels = [...p.models];
       const working = [];
       const batchSize = 5;
@@ -433,7 +590,7 @@
 
       for (let i = 0; i < limit; i += batchSize) {
         const batch = allModels.slice(i, i + batchSize);
-        statusEl.textContent = `⚡ Models check ho rahe hain (${Math.min(i + batchSize, limit)}/${limit})... Working: ${working.length}`;
+        statusEl.textContent = `⚡ Check ho raha hai (${Math.min(i + batchSize, limit)}/${limit})... Working: ${working.length}`;
         try {
           const res = await fetch("/api/universal", {
             method: "POST",
@@ -458,29 +615,150 @@
         statusEl.textContent = `⚡ Done! Sirf ${working.length} working models rakhe gaye hain.`;
       } else {
         statusEl.className = "bad";
-        statusEl.textContent = "Koi bhi model pass nahi hua (balance ya rate limit check karein).";
+        statusEl.textContent = "Koi bhi chat model test pass nahi kar saka.";
       }
-
       filterBtn.disabled = false;
       sendBtn.disabled = false;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderBotContent(container, rawText) {
+      const codeSnippets = [];
+      let text = rawText.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeSnippets.length;
+        codeSnippets.push({ lang: lang || "code", code: code.replace(/\n$/, "") });
+        return `@@CODE_BLOCK_${idx}@@`;
+      });
+
+      text = escapeHtml(text);
+      text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      text = text.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+      text = text.replace(/\n/g, "<br>");
+
+      codeSnippets.forEach((_, i) => {
+        text = text.replace(`@@CODE_BLOCK_${i}@@`, `<div id="code_slot_${i}"></div>`);
+      });
+
+      const bodyDiv = document.createElement("div");
+      bodyDiv.innerHTML = text;
+
+      // Mount isolated code blocks with dedicated "Copy Code" button
+      codeSnippets.forEach((item, i) => {
+        const slot = bodyDiv.querySelector(`#code_slot_${i}`);
+        if (!slot) return;
+        const wrap = document.createElement("div");
+        wrap.className = "code-wrap";
+
+        const head = document.createElement("div");
+        head.className = "code-head";
+        const langSpan = document.createElement("span");
+        langSpan.className = "code-lang";
+        langSpan.textContent = item.lang;
+
+        const copyCodeBtn = document.createElement("button");
+        copyCodeBtn.type = "button";
+        copyCodeBtn.className = "copy-code-btn";
+        copyCodeBtn.textContent = "📋 Copy Code";
+        copyCodeBtn.onclick = () => {
+          navigator.clipboard.writeText(item.code);
+          copyCodeBtn.textContent = "Copied ✓";
+          setTimeout(() => copyCodeBtn.textContent = "📋 Copy Code", 1500);
+        };
+
+        head.appendChild(langSpan);
+        head.appendChild(copyCodeBtn);
+
+        const pre = document.createElement("pre");
+        pre.textContent = item.code;
+
+        wrap.appendChild(head);
+        wrap.appendChild(pre);
+        slot.replaceWith(wrap);
+      });
+
+      container.appendChild(bodyDiv);
+    }
+
+    function addMsg(text, cls, meta = {}) {
+      const d = document.createElement("div");
+      d.className = "msg " + cls;
+      if (cls === "bot") {
+        renderBotContent(d, text);
+
+        if (meta.imageUrl || meta.audioUrl) {
+          const media = document.createElement("div");
+          media.className = "msg-media";
+          if (meta.imageUrl) {
+            const img = document.createElement("img");
+            img.src = meta.imageUrl;
+            const dl = document.createElement("a");
+            dl.href = meta.imageUrl;
+            dl.download = "zohaib-ai-image.png";
+            dl.textContent = "⬇ Download Image";
+            dl.style.cssText = "color:#38bdf8;font-size:13px;font-weight:800;text-decoration:none;";
+            media.appendChild(img);
+            media.appendChild(dl);
+          }
+          if (meta.audioUrl) {
+            const aud = document.createElement("audio");
+            aud.controls = true;
+            aud.src = meta.audioUrl;
+            media.appendChild(aud);
+          }
+          d.appendChild(media);
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "msg-footer";
+        const badge = document.createElement("span");
+        badge.className = "model-badge";
+        badge.textContent = meta.modelName ? `⚡ ${meta.modelName}` : "";
+
+        const copyChatBtn = document.createElement("button");
+        copyChatBtn.type = "button";
+        copyChatBtn.className = "copy-chat-btn";
+        copyChatBtn.textContent = "📄 Copy Chat";
+        copyChatBtn.onclick = () => {
+          navigator.clipboard.writeText(text);
+          copyChatBtn.textContent = "Copied ✓";
+          setTimeout(() => copyChatBtn.textContent = "📄 Copy Chat", 1500);
+        };
+
+        footer.appendChild(badge);
+        footer.appendChild(copyChatBtn);
+        d.appendChild(footer);
+      } else {
+        d.textContent = text;
+      }
+      chatBox.appendChild(d);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return d;
     }
 
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const p = detectedProviders[providerSelect.value];
       if (!p) return;
+      const selectedOpt = modelSelect.options[modelSelect.selectedIndex];
+      const modelId = modelSelect.value;
+      const modelCat = selectedOpt?.dataset?.cat || "chat";
+      if (!modelId) return alert("Is category mein koi valid model select karein!");
+
       const text = promptInput.value.trim();
       if (!text) return;
 
       addMsg(text, "user");
       history.push({ role: "user", content: text });
       promptInput.value = "";
-      promptInput.style.height = "42px";
+      promptInput.style.height = "44px";
       sendBtn.disabled = true;
 
       const loading = document.createElement("div");
       loading.className = "msg bot pulse";
-      loading.textContent = "⚡ Jawab tayyar ho raha hai...";
+      loading.textContent = modelCat === "image" ? "🎨 Image ban rahi hai..." : "⚡ Jawab tayyar ho raha hai...";
       chatBox.appendChild(loading);
       chatBox.scrollTop = chatBox.scrollHeight;
 
@@ -493,7 +771,8 @@
             apiKey: currentKey,
             providerType: p.type,
             baseUrl: p.baseUrl,
-            model: modelSelect.value,
+            model: modelId,
+            category: modelCat,
             messages: history,
             systemInstruction: systemInput.value.trim()
           })
@@ -504,7 +783,11 @@
         if (!res.ok || data.error) {
           addMsg("Error: " + (data.error || "Failed"), "err");
         } else {
-          addMsg(data.reply, "bot");
+          addMsg(data.reply, "bot", {
+            imageUrl: data.imageUrl,
+            audioUrl: data.audioUrl,
+            modelName: modelId
+          });
           history.push({ role: "assistant", content: data.reply });
         }
       } catch (err) {
@@ -516,7 +799,7 @@
     });
 
     promptInput.addEventListener("input", () => {
-      promptInput.style.height = "42px";
+      promptInput.style.height = "44px";
       promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
     });
 
