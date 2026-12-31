@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal AI Key Detector & Chat</title>
+  <title>Global AI Key Detector & Chat</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; height: 100dvh; }
@@ -16,12 +16,13 @@
       background: #0d1117; color: #e6edf3; border: 1px solid #30363d;
       border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
     }
-    input.grow { flex: 1; min-width: 180px; }
+    input.grow, select.grow { flex: 1; min-width: 150px; }
     button { background: #238636; border-color: #2ea043; color: #fff; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.blue { background: #1f6feb; border-color: #388bfd; }
+    button.orange { background: #9e6a03; border-color: #d29922; }
     button.gray { background: #21262d; border-color: #30363d; }
-    #status { font-size: 12px; color: #8b949e; }
+    #status { font-size: 12px; color: #8b949e; line-height: 1.4; }
     #status.ok { color: #3fb950; font-weight: 600; }
     #status.bad { color: #f85149; }
     #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -36,15 +37,23 @@
 <body>
   <div class="top-panel">
     <div class="row">
-      <input id="apiKey" class="grow" type="password" placeholder="Yahan apni API Key paste karein (sk-...)" />
-      <input id="customUrl" style="width: 190px;" type="text" placeholder="Optional Custom Base URL" />
-      <button type="button" id="detectBtn" onclick="detectKey()">Detect & Load Models</button>
+      <input id="apiKey" class="grow" type="password" placeholder="API Key paste karein (sk-...)" />
+      <input id="customUrl" style="width: 170px;" type="text" placeholder="Optional Custom URL" />
+      <button type="button" id="detectBtn" onclick="detectKey()">Detect Working AIs</button>
     </div>
     <div class="row">
-      <select id="modelSelect" class="grow" disabled><option value="">Pehle key detect karein...</option></select>
-      <button type="button" class="gray" onclick="clearChat()">Clear</button>
+      <select id="providerSelect" style="min-width: 140px;" disabled onchange="onProviderChange()">
+        <option value="">Working Provider...</option>
+      </select>
+      <select id="modelSelect" class="grow" disabled>
+        <option value="">Models...</option>
+      </select>
     </div>
-    <div id="status">Apni API key paste kar ke "Detect & Load Models" dabayein.</div>
+    <div class="row">
+      <button type="button" id="filterBtn" class="orange" disabled onclick="filterWorkingModels()">Filter Working Models Only</button>
+      <button type="button" class="gray" onclick="clearChat()">Clear Chat</button>
+    </div>
+    <div id="status">API key paste kar ke "Detect Working AIs" dabayein.</div>
   </div>
 
   <div id="chat"></div>
@@ -55,13 +64,16 @@
   </form>
 
   <script>
-    let currentConfig = null;
+    let detectedProviders = [];
+    let currentKey = "";
     let history = [];
 
     const statusEl = document.getElementById("status");
+    const providerSelect = document.getElementById("providerSelect");
     const modelSelect = document.getElementById("modelSelect");
     const sendBtn = document.getElementById("sendBtn");
     const detectBtn = document.getElementById("detectBtn");
+    const filterBtn = document.getElementById("filterBtn");
     const chatBox = document.getElementById("chat");
     const promptInput = document.getElementById("prompt");
 
@@ -76,14 +88,37 @@
 
     function clearChat() { history = []; chatBox.innerHTML = ""; }
 
+    function populateModels(models) {
+      modelSelect.innerHTML = "";
+      models.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        modelSelect.appendChild(opt);
+      });
+    }
+
+    function onProviderChange() {
+      const p = detectedProviders[providerSelect.value];
+      if (!p) return;
+      populateModels(p.models);
+      statusEl.className = "ok";
+      statusEl.textContent = `Selected: ${p.provider} (${p.models.length} models). "Filter Working Models Only" se sirf 100% working models rakh sakte hain.`;
+    }
+
     async function detectKey() {
       const apiKey = document.getElementById("apiKey").value.trim();
       const customBaseUrl = document.getElementById("customUrl").value.trim();
       if (!apiKey) return alert("Pehle API key daalein!");
 
+      currentKey = apiKey;
       detectBtn.disabled = true;
+      providerSelect.disabled = true;
+      modelSelect.disabled = true;
+      filterBtn.disabled = true;
+      sendBtn.disabled = true;
       statusEl.className = "";
-      statusEl.textContent = "Check kar raha hoon ke key kis provider ki hai...";
+      statusEl.textContent = "Duniya ke sab AI providers par check ho raha hai...";
 
       try {
         const res = await fetch("/api/universal", {
@@ -93,26 +128,26 @@
         });
         const data = await res.json();
 
-        if (!res.ok || !data.detected) {
+        if (!res.ok || !data.detected || !data.providers?.length) {
           statusEl.className = "bad";
-          statusEl.textContent = data.error || "Key detect nahi ho saki.";
-          modelSelect.disabled = true;
-          sendBtn.disabled = true;
+          statusEl.textContent = data.error || "Kisi bhi AI par key work nahi ki.";
           return;
         }
 
-        currentConfig = { apiKey, providerType: data.type, baseUrl: data.baseUrl };
-        modelSelect.innerHTML = "";
-        data.models.forEach(m => {
+        detectedProviders = data.providers;
+        providerSelect.innerHTML = "";
+        detectedProviders.forEach((p, idx) => {
           const opt = document.createElement("option");
-          opt.value = m;
-          opt.textContent = m;
-          modelSelect.appendChild(opt);
+          opt.value = idx;
+          opt.textContent = `${p.provider} (${p.models.length})`;
+          providerSelect.appendChild(opt);
         });
+
+        providerSelect.disabled = false;
         modelSelect.disabled = false;
+        filterBtn.disabled = false;
         sendBtn.disabled = false;
-        statusEl.className = "ok";
-        statusEl.textContent = `Detected: ${data.provider} (${data.models.length} models mil gaye!)`;
+        onProviderChange();
       } catch (e) {
         statusEl.className = "bad";
         statusEl.textContent = "Error: " + e.message;
@@ -121,9 +156,59 @@
       }
     }
 
+    async function filterWorkingModels() {
+      const p = detectedProviders[providerSelect.value];
+      if (!p) return;
+
+      const allModels = [...p.models];
+      const working = [];
+      const batchSize = 5;
+      const limit = Math.min(allModels.length, 40);
+
+      filterBtn.disabled = true;
+      sendBtn.disabled = true;
+      statusEl.className = "";
+
+      for (let i = 0; i < limit; i += batchSize) {
+        const batch = allModels.slice(i, i + batchSize);
+        statusEl.textContent = `Models test ho rahe hain (${Math.min(i + batchSize, limit)}/${limit})... Working mile: ${working.length}`;
+        try {
+          const res = await fetch("/api/universal", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "test_models",
+              apiKey: currentKey,
+              providerType: p.type,
+              baseUrl: p.baseUrl,
+              models: batch
+            })
+          });
+          const data = await res.json();
+          if (data.workingModels?.length) {
+            working.push(...data.workingModels);
+          }
+        } catch {}
+      }
+
+      if (working.length > 0) {
+        p.models = working;
+        populateModels(working);
+        statusEl.className = "ok";
+        statusEl.textContent = `Sirf ${working.length} 100% working models bache hain! Ab koi bhi select karke use karein.`;
+      } else {
+        statusEl.className = "bad";
+        statusEl.textContent = "Koi bhi model chat test pass nahi kar saka (shayad balance $0 hai ya key limit khatam hai).";
+      }
+
+      filterBtn.disabled = false;
+      sendBtn.disabled = false;
+    }
+
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!currentConfig) return;
+      const p = detectedProviders[providerSelect.value];
+      if (!p) return;
       const text = promptInput.value.trim();
       if (!text) return;
 
@@ -139,7 +224,9 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "chat",
-            ...currentConfig,
+            apiKey: currentKey,
+            providerType: p.type,
+            baseUrl: p.baseUrl,
             model: modelSelect.value,
             messages: history
           })
