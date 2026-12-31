@@ -27,39 +27,86 @@ const PROVIDERS = [
   { name: "Zhipu AI (GLM)", type: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4", prefixes: [] }
 ];
 
-const NON_CHAT_REGEX = /(embedding|whisper|tts|dall-e|moderation|rerank|bge-|imagen|veo|sora|flux|stable-diffusion|midjourney|audio|realtime|transcribe|^aqa$|deep-research|robotics|computer-use|live-)/i;
+const IGNORE_UTILITY_REGEX = /(embedding|rerank|bge-|moderation|^aqa$)/i;
+
+function classifyModel(id) {
+  if (/(veo|sora|kling|runway|luma|hailuo|pika|t2v|video)/i.test(id)) return "video";
+  if (/(dall-e|gpt-image|imagen|flux|stable-diffusion|midjourney|recraft|ideogram|seedream|t2i|-image|image-preview|nano-banana)/i.test(id)) return "image";
+  if (/(tts|whisper|transcribe|speech|audio|realtime|music|lyria|suno|eleven)/i.test(id)) return "audio";
+  if (/(searchx|sonar|deep-research|perplexity)/i.test(id)) return "search";
+  if (/(coder|codex|codestral|devstral|starcoder|codegemma|codellama|code-llama|swe-)/i.test(id)) return "coding";
+  return "chat";
+}
+
+function modelVersionScore(id) {
+  let score = 0;
+  const low = id.toLowerCase();
+
+  // Extract date markers (2026 > 2025 > 2024)
+  const yearMatch = low.match(/(202[3-9])[-_]?(\d{2})?/);
+  if (yearMatch) {
+    score += (parseInt(yearMatch[1], 10) - 2020) * 50 + (yearMatch[2] ? parseInt(yearMatch[2], 10) : 0);
+  }
+
+  // Strip parameter sizes (70b, 32b, 128k) & dates so they don't spoof version numbers
+  const stripped = low
+    .replace(/202\d[-_]?\d{0,4}/g, "")
+    .replace(/\b\d+(\.\d+)?[bkmt]\b/gi, "");
+
+  // Find highest semantic version like 5.4, 4.6, 3.8, 3.5, 2.5, o4, o3
+  let bestVer = 0;
+  const verMatches = stripped.matchAll(/(?:^|[-_/o])(\d{1,2})(?:\.(\d{1,2}))?(?=$|[-_./])/g);
+  for (const m of verMatches) {
+    const maj = parseInt(m[1], 10);
+    const min = m[2] ? parseInt(m[2], 10) : 0;
+    if (maj <= 15) {
+      const val = maj * 100 + min;
+      if (val > bestVer) bestVer = val;
+    }
+  }
+  score += bestVer * 10;
+
+  if (low.includes("latest")) score += 45;
+  if (low.includes("pro") || low.includes("opus") || low.includes("ultra")) score += 18;
+  if (low.includes("sonnet") || low.includes("flash")) score += 12;
+  if (low.includes("lite") || low.includes("mini") || low.includes("haiku")) score += 6;
+  if (low.includes("preview") || low.includes("exp")) score += 4;
+  if (low.includes("legacy") || low.includes("deprecated") || /gemini-1\.|gemini-2\.0|gpt-3\.5/.test(low)) score -= 500;
+
+  return score;
+}
+
+function buildModelObjects(rawIds, isGemini = false) {
+  const seen = new Set();
+  const list = [];
+  for (const raw of rawIds) {
+    const id = isGemini ? raw.replace(/^models\//, "") : raw;
+    if (!id || seen.has(id) || IGNORE_UTILITY_REGEX.test(id)) continue;
+    seen.add(id);
+    list.push({
+      id,
+      category: classifyModel(id),
+      score: modelVersionScore(id)
+    });
+  }
+
+  // Sort: highest version/latest first!
+  list.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.id.localeCompare(b.id);
+  });
+
+  return list.map(({ id, category }) => ({ id, category }));
+}
 
 async function safeJson(res) {
   const txt = await res.text();
-  try { return JSON.parse(txt); } catch { return { raw: txt.slice(0, 180) }; }
+  try { return JSON.parse(txt); } catch { return { raw: txt.slice(0, 200) }; }
 }
 
 function cleanError(data) {
   if (Array.isArray(data)) return data[0]?.error?.message || JSON.stringify(data);
   return data?.error?.message || data?.message || JSON.stringify(data);
-}
-
-function filterAndSortModels(list, isGemini = false) {
-  let cleaned = list.map(id => isGemini ? id.replace(/^models\//, "") : id);
-  const chatOnly = cleaned.filter(id => !NON_CHAT_REGEX.test(id));
-  cleaned = chatOnly.length > 0 ? chatOnly : cleaned;
-
-  if (isGemini) {
-    const priority = [
-      "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash",
-      "gemini-3.8-flash", "gemini-flash-latest", "gemini-4-hydrogen",
-      "gemini-3-flash", "gemini-3.5-flash", "gemini-pro-latest"
-    ];
-    return cleaned.sort((a, b) => {
-      const ia = priority.findIndex(p => a.startsWith(p));
-      const ib = priority.findIndex(p => b.startsWith(p));
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return b.localeCompare(a);
-    });
-  }
-  return cleaned.sort();
 }
 
 async function callGeminiInteractions(apiKey, model, messages, systemInstruction, signal) {
@@ -141,16 +188,20 @@ async function checkProvider(provider, apiKey) {
       });
       if (!res.ok) return { ok: false, name: provider.name, status: res.status };
       const data = await safeJson(res);
-      let models = filterAndSortModels((data?.data || []).map(m => m.id), true);
-      if (models.length === 0) models = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-flash-latest"];
+      let models = buildModelObjects((data?.data || []).map(m => m.id), true);
+      if (models.length === 0) {
+        models = buildModelObjects(["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-flash-latest"], true);
+      }
 
-      // Auto-test top 5 models so the #1 selected model is guaranteed working!
+      // Probe top 5 chat models to prioritize a 100% verified working chat model at top
+      const chatCandidates = models.filter(m => m.category === "chat").slice(0, 5);
       const topProbe = await Promise.allSettled(
-        models.slice(0, 5).map(async (m) => ({ m, ...(await pingChat("gemini", provider.baseUrl, apiKey, m)) }))
+        chatCandidates.map(async (m) => ({ id: m.id, ...(await pingChat("gemini", provider.baseUrl, apiKey, m.id)) }))
       );
-      const firstWorking = topProbe.find(x => x.status === "fulfilled" && x.value.ok)?.value?.m;
-      if (firstWorking) {
-        models = [firstWorking, ...models.filter(m => m !== firstWorking)];
+      const firstWorkingId = topProbe.find(x => x.status === "fulfilled" && x.value.ok)?.value?.id;
+      if (firstWorkingId) {
+        const hit = models.find(m => m.id === firstWorkingId);
+        models = [hit, ...models.filter(m => m.id !== firstWorkingId)];
       }
       return { ok: true, provider: provider.name, type: "gemini", baseUrl: provider.baseUrl, models };
     }
@@ -160,7 +211,7 @@ async function checkProvider(provider, apiKey) {
       if (!authRes.ok) return { ok: false, name: provider.name, status: authRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = filterAndSortModels((data?.data || []).map(m => m.id));
+      const models = buildModelObjects((data?.data || []).map(m => m.id));
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
@@ -169,19 +220,38 @@ async function checkProvider(provider, apiKey) {
       if (!whoRes.ok) return { ok: false, name: provider.name, status: whoRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = filterAndSortModels((data?.data || []).map(m => m.id));
+      const models = buildModelObjects((data?.data || []).map(m => m.id));
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
     if (provider.type === "searchx") {
       const res = await fetch(`${provider.baseUrl}/suggest?q=ai`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
-      if (res.ok) return { ok: true, provider: provider.name, type: "searchx", baseUrl: provider.baseUrl, models: ["searchx-answer", "searchx-web-search"] };
+      if (res.ok) {
+        return {
+          ok: true,
+          provider: provider.name,
+          type: "searchx",
+          baseUrl: provider.baseUrl,
+          models: [
+            { id: "searchx-answer", category: "search" },
+            { id: "searchx-web-search", category: "search" }
+          ]
+        };
+      }
       return { ok: false, name: provider.name, status: res.status };
     }
 
     if (provider.type === "perplexity") {
       const test = await pingChat("openai", provider.baseUrl, apiKey, "sonar");
-      if (test.ok) return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: ["sonar", "sonar-pro", "sonar-reasoning-pro"] };
+      if (test.ok) {
+        return {
+          ok: true,
+          provider: provider.name,
+          type: "openai",
+          baseUrl: provider.baseUrl,
+          models: buildModelObjects(["sonar-reasoning-pro", "sonar-pro", "sonar"])
+        };
+      }
       return { ok: false, name: provider.name, status: test.status };
     }
 
@@ -192,7 +262,7 @@ async function checkProvider(provider, apiKey) {
       });
       if (res.ok) {
         const data = await safeJson(res);
-        const models = filterAndSortModels((data?.data || []).map(m => m.id));
+        const models = buildModelObjects((data?.data || []).map(m => m.id));
         return { ok: true, provider: provider.name, type: "anthropic", baseUrl: provider.baseUrl, models };
       }
       return { ok: false, name: provider.name, status: res.status };
@@ -210,12 +280,13 @@ async function checkProvider(provider, apiKey) {
 
     if (!realRes.ok) return { ok: false, name: provider.name, status: realRes.status };
     const data = await safeJson(realRes);
-    const models = filterAndSortModels((data?.data || []).map(m => m.id));
+    const models = buildModelObjects((data?.data || []).map(m => m.id));
     if (models.length === 0) return { ok: false, name: provider.name, status: "NoModels" };
 
     const isPublicModels = provider.type === "public_models_verify" || (dummyRes && dummyRes.ok);
     if (isPublicModels) {
-      const verify = await pingChat("openai", provider.baseUrl, apiKey, models[0]);
+      const probeTarget = models.find(m => m.category === "chat")?.id || models[0].id;
+      const verify = await pingChat("openai", provider.baseUrl, apiKey, probeTarget);
       if (!verify.ok) return { ok: false, name: provider.name, status: verify.status };
     }
 
@@ -228,7 +299,7 @@ async function checkProvider(provider, apiKey) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, models, messages, systemInstruction } = req.body || {};
+  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, category, models, messages, systemInstruction } = req.body || {};
   if (!apiKey) return res.status(400).json({ error: "API key khali hai!" });
 
   try {
@@ -272,22 +343,101 @@ export default async function handler(req, res) {
     if (action === "test_models") {
       const list = Array.isArray(models) ? models.slice(0, 6) : [];
       const checks = await Promise.allSettled(
-        list.map(async (m) => ({ model: m, ...(await pingChat(providerType, baseUrl, apiKey, m)) }))
+        list.map(async (mObj) => {
+          const id = typeof mObj === "string" ? mObj : mObj.id;
+          const cat = typeof mObj === "string" ? classifyModel(mObj) : mObj.category;
+          if (cat === "image" || cat === "video" || cat === "audio") {
+            return { model: mObj, ok: true };
+          }
+          const r = await pingChat(providerType, baseUrl, apiKey, id);
+          return { model: mObj, ok: r.ok };
+        })
       );
       const workingModels = [];
-      const failedModels = [];
       for (const c of checks) {
         if (c.status === "fulfilled" && c.value.ok) workingModels.push(c.value.model);
-        else if (c.status === "fulfilled") failedModels.push(c.value.model);
       }
-      return res.status(200).json({ workingModels, failedModels });
+      return res.status(200).json({ workingModels });
     }
 
     if (action === "chat") {
       const sys = (systemInstruction || "").trim();
+      const lastPrompt = messages?.[messages.length - 1]?.content || "";
+      const modCat = category || classifyModel(model || "");
 
+      // IMAGE GENERATION
+      if (modCat === "image") {
+        if (providerType === "gemini") {
+          const cleanM = model.replace(/^models\//, "");
+          if (/imagen/i.test(cleanM)) {
+            const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cleanM}:predict`, {
+              method: "POST",
+              headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+              body: JSON.stringify({ instances: [{ prompt: lastPrompt }], parameters: { sampleCount: 1 } })
+            });
+            const imgData = await safeJson(imgRes);
+            if (!imgRes.ok) return res.status(imgRes.status).json({ error: cleanError(imgData) });
+            const b64 = imgData?.predictions?.[0]?.bytesBase64Encoded;
+            if (b64) return res.status(200).json({ reply: "Image ban gayi hai!", imageUrl: `data:image/png;base64,${b64}` });
+            return res.status(400).json({ error: "Image data nahi mila." });
+          } else {
+            const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cleanM}:generateContent`, {
+              method: "POST",
+              headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: lastPrompt }] }],
+                generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+              })
+            });
+            const gData = await safeJson(gRes);
+            if (!gRes.ok) return res.status(gRes.status).json({ error: cleanError(gData) });
+            const parts = gData?.candidates?.[0]?.content?.parts || [];
+            const imgPart = parts.find(p => p.inlineData?.data);
+            const txtPart = parts.find(p => p.text)?.text || "Image taiyar hai!";
+            if (imgPart) {
+              const mime = imgPart.inlineData.mimeType || "image/png";
+              return res.status(200).json({ reply: txtPart, imageUrl: `data:${mime};base64,${imgPart.inlineData.data}` });
+            }
+            return res.status(200).json({ reply: txtPart });
+          }
+        } else {
+          const imgRes = await fetch(`${baseUrl}/images/generations`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ model, prompt: lastPrompt, n: 1, size: "1024x1024" })
+          });
+          const imgData = await safeJson(imgRes);
+          if (!imgRes.ok) return res.status(imgRes.status).json({ error: cleanError(imgData) });
+          const url = imgData?.data?.[0]?.url;
+          const b64 = imgData?.data?.[0]?.b64_json;
+          if (url) return res.status(200).json({ reply: "Image ban gayi hai!", imageUrl: url });
+          if (b64) return res.status(200).json({ reply: "Image ban gayi hai!", imageUrl: `data:image/png;base64,${b64}` });
+          return res.status(400).json({ error: "Image generate nahi hui." });
+        }
+      }
+
+      // AUDIO TTS GENERATION
+      if (modCat === "audio" && /(tts|speech)/i.test(model) && providerType !== "gemini") {
+        const audRes = await fetch(`${baseUrl}/audio/speech`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ model, input: lastPrompt, voice: "alloy" })
+        });
+        if (!audRes.ok) {
+          const errD = await safeJson(audRes);
+          return res.status(audRes.status).json({ error: cleanError(errD) });
+        }
+        const buf = Buffer.from(await audRes.arrayBuffer());
+        return res.status(200).json({ reply: "Audio ban gayi hai!", audioUrl: `data:audio/mpeg;base64,${buf.toString("base64")}` });
+      }
+
+      if (modCat === "video") {
+        return res.status(400).json({ error: "Video generation models async job use karte hain — chat/image/coding models use karein ya provider ki official video studio site use karein." });
+      }
+
+      // SEARCHX
       if (providerType === "searchx") {
-        const q = encodeURIComponent(messages?.[messages.length - 1]?.content || "");
+        const q = encodeURIComponent(lastPrompt);
         const endpoint = model === "searchx-web-search" ? "search" : "answer";
         const sxRes = await fetch(`${baseUrl}/${endpoint}?q=${q}`, {
           headers: { "Authorization": `Bearer ${apiKey}` }
@@ -304,6 +454,7 @@ export default async function handler(req, res) {
         }
       }
 
+      // ANTHROPIC
       if (providerType === "anthropic") {
         const body = { model, max_tokens: 4096, messages };
         if (sys) body.system = sys;
@@ -317,6 +468,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ reply: antData?.content?.[0]?.text || "No reply" });
       }
 
+      // STANDARD CHAT / CODING / SEARCH (OPENAI + GEMINI)
       const finalMessages = sys ? [{ role: "system", content: sys }, ...(messages || [])] : (messages || []);
       const oaRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
