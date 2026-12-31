@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/universal.js": {
+      "maxDuration": 60
+    }
+  }
+}
