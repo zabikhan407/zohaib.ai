@@ -70,39 +70,35 @@ function classifyModel(id) {
 }
 
 function isHeavyCodingCapable(id) {
-  return /(helium|carbon|neon|hydrogen|opus|fable|sonnet|astra|sol|codex|coder|codestral|devstral|deepseek-v4|deepseek-r1|grok-4|qwen.*coder|pro)/i.test(id);
+  return /(carbon|neon|hydrogen|helium|argon|opus|fable|sonnet|astra|sol|codex|coder|codestral|devstral|deepseek-v4|deepseek-r1|grok-4|qwen.*coder|pro)/i.test(id);
+}
+
+function isReasoningModel(id) {
+  return /(carbon|hydrogen|neon|argon|gemini-3|o1|o3|o4|gpt-5|gpt-6|r1|reasoner|thinking|grok-4|fable|mythos|opus)/i.test(id);
 }
 
 function getTier(id, idx) {
   const low = id.toLowerCase();
   if (idx === 0) return "top";
-  if (/(helium|carbon|neon|astra|fable|mythos|opus|ultra|pro|405b|235b|grok-4|deepseek-v4|deepseek-r1|imagen-4|lyria-4|nano-banana-3|gpt-6|gpt-5\.5|gpt-5\.4)/.test(low)) return "heavy";
+  if (/(carbon|neon|hydrogen|astra|fable|mythos|opus|ultra|pro|405b|235b|grok-4|deepseek-v4|deepseek-r1|imagen-4|lyria-4|nano-banana-3|gpt-6|gpt-5\.5|gpt-5\.4)/.test(low)) return "heavy";
   if (/(lite|mini|nano|haiku|8b|7b|3b|1b|small|tiny)/.test(low)) return "lite";
   return "fast";
 }
 
 function extractDateLabel(id, createdSec) {
   const low = id.toLowerCase();
-  // 1. From explicit YYYY-MM-DD or YYYYMMDD in model ID
   const fullDate = low.match(/(202[3-9])[-_]?(\d{2})[-_]?(\d{2})/);
   if (fullDate) {
     const dt = new Date(`${fullDate[1]}-${fullDate[2]}-${fullDate[3]}`);
-    if (!isNaN(dt.getTime())) {
-      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    }
+    if (!isNaN(dt.getTime())) return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }
-  // 2. From API created unix timestamp
   if (createdSec && Number(createdSec) > 1600000000) {
     const dt = new Date(Number(createdSec) * 1000);
-    if (!isNaN(dt.getTime())) {
-      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    }
+    if (!isNaN(dt.getTime())) return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }
-  // 3. From known release table
   for (const [key, label] of KNOWN_DATES) {
     if (low.includes(key)) return label;
   }
-  // 4. Year fallback in ID
   const ym = low.match(/(202[3-9])/);
   if (ym) return ym[1];
   return "Standard";
@@ -112,26 +108,25 @@ function modelPowerScore(id, createdSec) {
   const low = id.toLowerCase();
   let score = 0;
 
-  // Explicit flagship heavy boosts (Latest & Strongest on top)
-  if (low === "gemini-helium" || low.startsWith("gemini-helium-")) score += 9500;
-  if (low.includes("gemini-4-carbon")) score += 9300;
-  if (low.includes("gemini-4-neon")) score += 9150;
-  if (low.includes("gemini-4-hydrogen")) score += 9000;
-  if (low.includes("gemini-4-argon")) score += 8850;
-  if (low.includes("nano-banana-3")) score += 8900;
-  if (low.includes("lyria-4")) score += 8900;
+  // Heavy Frontier Models ranked by true heaviness + capability
+  if (low.includes("gemini-4-carbon")) score += 9800;
+  if (low.includes("gemini-4-neon")) score += 9600;
+  if (low.includes("gemini-4-hydrogen")) score += 9450;
+  if (low.includes("gemini-4-argon")) score += 9150;
+  if (low === "gemini-helium" || low.startsWith("gemini-helium-")) score += 9000;
+  if (low.includes("nano-banana-3")) score += 9200;
+  if (low.includes("lyria-4")) score += 9200;
 
-  if (low.includes("claude-opus-5-6")) score += 9500;
-  if (low.includes("claude-fable-5-2")) score += 9400;
-  if (low.includes("claude-sonnet-5-6")) score += 9100;
-  if (low.includes("claude-haiku-5-5")) score += 8600;
+  if (low.includes("claude-opus-5-6")) score += 9800;
+  if (low.includes("claude-fable-5-2")) score += 9650;
+  if (low.includes("claude-sonnet-5-6")) score += 9300;
+  if (low.includes("claude-haiku-5-5")) score += 8700;
 
-  if (low.includes("gpt-6.3-astra")) score += 9500;
-  if (low.includes("gpt-6.2-astra")) score += 9400;
-  if (low.includes("gpt-6.2-sol")) score += 9200;
-  if (low.includes("gpt-6.1-terra")) score += 8800;
+  if (low.includes("gpt-6.3-astra")) score += 9800;
+  if (low.includes("gpt-6.2-astra")) score += 9650;
+  if (low.includes("gpt-6.2-sol")) score += 9400;
+  if (low.includes("gpt-6.1-terra")) score += 8900;
 
-  // General semantic version score
   const stripped = low.replace(/202\d[-_]?\d{0,4}/g, "").replace(/\b\d+(\.\d+)?[bkmt]\b/gi, "");
   let bestVer = 0;
   for (const m of stripped.matchAll(/(?:^|[-_/o])(\d{1,2})(?:\.(\d{1,2}))?(?=$|[-_./])/g)) {
@@ -144,17 +139,15 @@ function modelPowerScore(id, createdSec) {
   }
   score += bestVer * 12;
 
-  // Parameter size tie-breaker (405b > 235b > 72b > 32b > 8b)
   const paramMatch = low.match(/\b(\d{1,3})b\b/);
   if (paramMatch) score += parseInt(paramMatch[1], 10) * 1.5;
 
-  // Capability tier weights (Heaviest > Strong > Fast > Lite)
-  if (/(astra|fable|mythos|opus|carbon|ultra)/.test(low)) score += 600;
-  else if (/(helium|neon|hydrogen|pro|sonnet|sol|large|heavy|reasoner|r1)/.test(low)) score += 420;
-  else if (/(flash|argon|terra|medium)/.test(low) && !/lite/.test(low)) score += 220;
+  if (/(astra|fable|mythos|opus|carbon|ultra)/.test(low)) score += 620;
+  else if (/(neon|hydrogen|pro|sonnet|sol|large|heavy|reasoner|r1)/.test(low)) score += 460;
+  else if (/(helium|flash|argon|terra|medium)/.test(low) && !/lite/.test(low)) score += 260;
   else if (/(lite|mini|nano|haiku|small|tiny|luna)/.test(low)) score += 80;
 
-  if (low.includes("latest")) score += 180;
+  if (low.includes("latest")) score += 160;
   if (low.includes("preview") || low.includes("exp")) score -= 30;
   if (low.includes("legacy") || low.includes("deprecated") || /gemini-1\.|gemini-2\.0|gpt-3\.5/.test(low)) score -= 4000;
 
@@ -208,27 +201,45 @@ function cleanError(data) {
   return data?.error?.message || data?.message || JSON.stringify(data);
 }
 
-async function callGeminiInteractions(apiKey, model, messages, systemInstruction, signal) {
+async function callGeminiInteractions(apiKey, model, messages, systemInstruction, speedMode, signal) {
   const lastMsg = messages?.[messages.length - 1]?.content || "hi";
   let inputText = lastMsg;
   if (messages && messages.length > 1) {
     const prev = messages.slice(0, -1).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
     inputText = `Conversation so far:\n${prev}\n\nUser: ${lastMsg}`;
   }
+
+  const thinkingMap = { fast: "minimal", normal: "low", deep: "high" };
   const payload = {
     model: model.replace(/^models\//, ""),
     input: inputText,
-    store: false
+    store: false,
+    generation_config: {
+      thinking_level: thinkingMap[speedMode] || "low"
+    }
   };
   if (systemInstruction) payload.system_instruction = systemInstruction;
 
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+  let r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal
   });
-  const d = await safeJson(r);
+  let d = await safeJson(r);
+
+  // Fallback without thinking_level if model doesn't support minimal/thinking_level
+  if (!r.ok && /thinking_level|minimal|generation_config/i.test(cleanError(d))) {
+    delete payload.generation_config;
+    r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal
+    });
+    d = await safeJson(r);
+  }
+
   if (!r.ok) return { ok: false, status: r.status, error: cleanError(d) };
 
   const reply =
@@ -241,7 +252,7 @@ async function callGeminiInteractions(apiKey, model, messages, systemInstruction
 }
 
 async function pingChat(type, baseUrl, apiKey, model) {
-  const signal = AbortSignal.timeout(5500);
+  const signal = AbortSignal.timeout(8000);
   if (type === "anthropic") {
     const r = await fetch(`${baseUrl}/messages`, {
       method: "POST",
@@ -260,18 +271,31 @@ async function pingChat(type, baseUrl, apiKey, model) {
     return { ok: r.ok, status: r.status };
   }
 
-  const r = await fetch(`${baseUrl}/chat/completions`, {
+  const body = { model, messages: [{ role: "user", content: "hi" }] };
+  if (isReasoningModel(model)) body.reasoning_effort = type === "gemini" ? "minimal" : "low";
+
+  let r = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify(body),
     signal
   });
-  const d = await safeJson(r);
+  let d = await safeJson(r);
+  if (!r.ok && body.reasoning_effort && /reasoning_effort|minimal|unsupported|unknown/i.test(cleanError(d))) {
+    delete body.reasoning_effort;
+    r = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal
+    });
+    d = await safeJson(r);
+  }
   if (r.ok) return { ok: true, status: r.status };
 
   const errMsg = cleanError(d);
   if (type === "gemini" && /Interactions API/i.test(errMsg)) {
-    return await callGeminiInteractions(apiKey, model, [{ role: "user", content: "hi" }], "", signal);
+    return await callGeminiInteractions(apiKey, model, [{ role: "user", content: "hi" }], "", "fast", signal);
   }
   return { ok: false, status: r.status, error: errMsg };
 }
@@ -281,15 +305,12 @@ async function checkProvider(provider, apiKey) {
 
   try {
     if (provider.type === "gemini") {
-      const res = await fetch(`${provider.baseUrl}/models`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const res = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       if (!res.ok) return { ok: false, name: provider.name, status: res.status };
       const data = await safeJson(res);
       let models = buildModelObjects(data?.data || [], true);
       if (models.length === 0) {
-        models = buildModelObjects(["gemini-helium", "gemini-4-carbon", "gemini-3.5-flash-lite"], true);
+        models = buildModelObjects(["gemini-4-carbon", "gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite"], true);
       }
       return { ok: true, provider: provider.name, type: "gemini", baseUrl: provider.baseUrl, models };
     }
@@ -299,8 +320,7 @@ async function checkProvider(provider, apiKey) {
       if (!authRes.ok) return { ok: false, name: provider.name, status: authRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = buildModelObjects(data?.data || []);
-      return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
+      return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: buildModelObjects(data?.data || []) };
     }
 
     if (provider.type === "huggingface") {
@@ -308,18 +328,14 @@ async function checkProvider(provider, apiKey) {
       if (!whoRes.ok) return { ok: false, name: provider.name, status: whoRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = buildModelObjects(data?.data || []);
-      return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
+      return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: buildModelObjects(data?.data || []) };
     }
 
     if (provider.type === "searchx") {
       const res = await fetch(`${provider.baseUrl}/suggest?q=ai`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       if (res.ok) {
         return {
-          ok: true,
-          provider: provider.name,
-          type: "searchx",
-          baseUrl: provider.baseUrl,
+          ok: true, provider: provider.name, type: "searchx", baseUrl: provider.baseUrl,
           models: [
             { id: "searchx-answer", category: "search", codingCapable: false, dateLabel: "Live Web", tier: "top" },
             { id: "searchx-web-search", category: "search", codingCapable: false, dateLabel: "Live Web", tier: "fast" }
@@ -332,13 +348,7 @@ async function checkProvider(provider, apiKey) {
     if (provider.type === "perplexity") {
       const test = await pingChat("openai", provider.baseUrl, apiKey, "sonar");
       if (test.ok) {
-        return {
-          ok: true,
-          provider: provider.name,
-          type: "openai",
-          baseUrl: provider.baseUrl,
-          models: buildModelObjects(["sonar-reasoning-pro", "sonar-pro", "sonar"])
-        };
+        return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: buildModelObjects(["sonar-reasoning-pro", "sonar-pro", "sonar"]) };
       }
       return { ok: false, name: provider.name, status: test.status };
     }
@@ -350,8 +360,7 @@ async function checkProvider(provider, apiKey) {
       });
       if (res.ok) {
         const data = await safeJson(res);
-        const models = buildModelObjects(data?.data || []);
-        return { ok: true, provider: provider.name, type: "anthropic", baseUrl: provider.baseUrl, models };
+        return { ok: true, provider: provider.name, type: "anthropic", baseUrl: provider.baseUrl, models: buildModelObjects(data?.data || []) };
       }
       return { ok: false, name: provider.name, status: res.status };
     }
@@ -387,7 +396,7 @@ async function checkProvider(provider, apiKey) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, category, models, messages, systemInstruction } = req.body || {};
+  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, category, models, messages, systemInstruction, speedMode } = req.body || {};
   if (!apiKey) return res.status(400).json({ error: "API key khali hai!" });
 
   try {
@@ -429,14 +438,12 @@ export default async function handler(req, res) {
     }
 
     if (action === "test_models") {
-      const list = Array.isArray(models) ? models.slice(0, 6) : [];
+      const list = Array.isArray(models) ? models.slice(0, 5) : [];
       const checks = await Promise.allSettled(
         list.map(async (mObj) => {
           const id = typeof mObj === "string" ? mObj : mObj.id;
           const cat = typeof mObj === "string" ? classifyModel(mObj) : mObj.category;
-          if (cat === "image" || cat === "video" || cat === "audio") {
-            return { model: mObj, ok: true };
-          }
+          if (cat === "image" || cat === "video" || cat === "audio") return { model: mObj, ok: true };
           const r = await pingChat(providerType, baseUrl, apiKey, id);
           return { model: mObj, ok: r.ok };
         })
@@ -449,7 +456,14 @@ export default async function handler(req, res) {
     }
 
     if (action === "chat") {
-      const sys = (systemInstruction || "").trim();
+      const mode = speedMode || "fast";
+      let sys = (systemInstruction || "").trim();
+      if (mode === "deep") {
+        sys = (sys ? sys + "\n\n" : "") + "DEEP RESEARCH MODE: Think carefully, verify every angle, break down complex parts clearly, and deliver a thorough, accurate, well-structured expert response.";
+      } else if (mode === "fast") {
+        sys = (sys ? sys + "\n\n" : "") + "FAST MODE: Be crisp, direct, and efficient while staying accurate.";
+      }
+
       const lastPrompt = messages?.[messages.length - 1]?.content || "";
       const modCat = category || classifyModel(model || "");
 
@@ -460,7 +474,8 @@ export default async function handler(req, res) {
             const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cleanM}:predict`, {
               method: "POST",
               headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-              body: JSON.stringify({ instances: [{ prompt: lastPrompt }], parameters: { sampleCount: 1 } })
+              body: JSON.stringify({ instances: [{ prompt: lastPrompt }], parameters: { sampleCount: 1 } }),
+              signal: AbortSignal.timeout(45000)
             });
             const imgData = await safeJson(imgRes);
             if (!imgRes.ok) return res.status(imgRes.status).json({ error: cleanError(imgData) });
@@ -471,27 +486,23 @@ export default async function handler(req, res) {
             const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cleanM}:generateContent`, {
               method: "POST",
               headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: lastPrompt }] }],
-                generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
-              })
+              body: JSON.stringify({ contents: [{ parts: [{ text: lastPrompt }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
+              signal: AbortSignal.timeout(45000)
             });
             const gData = await safeJson(gRes);
             if (!gRes.ok) return res.status(gRes.status).json({ error: cleanError(gData) });
             const parts = gData?.candidates?.[0]?.content?.parts || [];
             const imgPart = parts.find(p => p.inlineData?.data);
             const txtPart = parts.find(p => p.text)?.text || "Image taiyar hai!";
-            if (imgPart) {
-              const mime = imgPart.inlineData.mimeType || "image/png";
-              return res.status(200).json({ reply: txtPart, imageUrl: `data:${mime};base64,${imgPart.inlineData.data}` });
-            }
+            if (imgPart) return res.status(200).json({ reply: txtPart, imageUrl: `data:${imgPart.inlineData.mimeType || "image/png"};base64,${imgPart.inlineData.data}` });
             return res.status(200).json({ reply: txtPart });
           }
         } else {
           const imgRes = await fetch(`${baseUrl}/images/generations`, {
             method: "POST",
             headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ model, prompt: lastPrompt, n: 1, size: "1024x1024" })
+            body: JSON.stringify({ model, prompt: lastPrompt, n: 1, size: "1024x1024" }),
+            signal: AbortSignal.timeout(45000)
           });
           const imgData = await safeJson(imgRes);
           if (!imgRes.ok) return res.status(imgRes.status).json({ error: cleanError(imgData) });
@@ -507,12 +518,10 @@ export default async function handler(req, res) {
         const audRes = await fetch(`${baseUrl}/audio/speech`, {
           method: "POST",
           headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model, input: lastPrompt, voice: "alloy" })
+          body: JSON.stringify({ model, input: lastPrompt, voice: "alloy" }),
+          signal: AbortSignal.timeout(45000)
         });
-        if (!audRes.ok) {
-          const errD = await safeJson(audRes);
-          return res.status(audRes.status).json({ error: cleanError(errD) });
-        }
+        if (!audRes.ok) return res.status(audRes.status).json({ error: cleanError(await safeJson(audRes)) });
         const buf = Buffer.from(await audRes.arrayBuffer());
         return res.status(200).json({ reply: "Audio ban gayi hai!", audioUrl: `data:audio/mpeg;base64,${buf.toString("base64")}` });
       }
@@ -525,18 +534,17 @@ export default async function handler(req, res) {
         const q = encodeURIComponent(lastPrompt);
         const endpoint = model === "searchx-web-search" ? "search" : "answer";
         const sxRes = await fetch(`${baseUrl}/${endpoint}?q=${q}`, {
-          headers: { "Authorization": `Bearer ${apiKey}` }
+          headers: { "Authorization": `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(25000)
         });
         const sxData = await safeJson(sxRes);
         if (!sxRes.ok) return res.status(sxRes.status).json({ error: cleanError(sxData) });
-
         if (endpoint === "answer") {
           const sources = (sxData.sources || []).slice(0, 5).map((s, i) => `${i + 1}. ${s.title || s.url} (${s.url})`).join("\n");
           return res.status(200).json({ reply: `${sxData.answer || JSON.stringify(sxData)}\n\nSources:\n${sources}` });
-        } else {
-          const results = (sxData.results || []).slice(0, 5).map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet || ""}`).join("\n\n");
-          return res.status(200).json({ reply: results || JSON.stringify(sxData) });
         }
+        const results = (sxData.results || []).slice(0, 5).map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet || ""}`).join("\n\n");
+        return res.status(200).json({ reply: results || JSON.stringify(sxData) });
       }
 
       if (providerType === "anthropic") {
@@ -545,37 +553,89 @@ export default async function handler(req, res) {
         const antRes = await fetch(`${baseUrl}/messages`, {
           method: "POST",
           headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-          body: JSON.stringify(body)
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(50000)
         });
         const antData = await safeJson(antRes);
         if (!antRes.ok) return res.status(antRes.status).json({ error: cleanError(antData) });
         return res.status(200).json({ reply: antData?.content?.[0]?.text || "No reply" });
       }
 
+      // STREAMING CHAT WITH SMART THINKING-LEVEL CONTROL (NEVER HANGS!)
       const finalMessages = sys ? [{ role: "system", content: sys }, ...(messages || [])] : (messages || []);
-      const oaRes = await fetch(`${baseUrl}/chat/completions`, {
+      const effortMap = {
+        fast: providerType === "gemini" ? "minimal" : "low",
+        normal: "medium",
+        deep: "high"
+      };
+      const payload = { model, messages: finalMessages, stream: true };
+      if (isReasoningModel(model)) payload.reasoning_effort = effortMap[mode] || "low";
+
+      let oaRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages: finalMessages })
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(50000)
       });
-      const oaData = await safeJson(oaRes);
 
-      if (oaRes.ok) {
+      if (!oaRes.ok) {
+        const errD = await safeJson(oaRes);
+        const errMsg = cleanError(errD);
+
+        // Auto-retry if reasoning_effort / stream rejected
+        if (payload.reasoning_effort && /reasoning_effort|minimal|unsupported|unknown/i.test(errMsg)) {
+          delete payload.reasoning_effort;
+          oaRes = await fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(50000)
+          });
+          if (!oaRes.ok) {
+            const err2 = cleanError(await safeJson(oaRes));
+            if (providerType === "gemini" && /Interactions API/i.test(err2)) {
+              const inter = await callGeminiInteractions(apiKey, model, messages, sys, mode, AbortSignal.timeout(45000));
+              if (inter.ok) return res.status(200).json({ reply: inter.reply });
+              return res.status(inter.status || 400).json({ error: inter.error });
+            }
+            return res.status(oaRes.status).json({ error: err2 });
+          }
+        } else if (providerType === "gemini" && /Interactions API/i.test(errMsg)) {
+          const inter = await callGeminiInteractions(apiKey, model, messages, sys, mode, AbortSignal.timeout(45000));
+          if (inter.ok) return res.status(200).json({ reply: inter.reply });
+          return res.status(inter.status || 400).json({ error: inter.error });
+        } else {
+          return res.status(oaRes.status).json({ error: errMsg });
+        }
+      }
+
+      const contentType = oaRes.headers.get("content-type") || "";
+      if (contentType.includes("text/event-stream") && oaRes.body) {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive"
+        });
+        const reader = oaRes.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+        return res.end();
+      } else {
+        const oaData = await safeJson(oaRes);
         return res.status(200).json({ reply: oaData?.choices?.[0]?.message?.content || "No reply" });
       }
-
-      const errMsg = cleanError(oaData);
-      if (providerType === "gemini" && /Interactions API/i.test(errMsg)) {
-        const inter = await callGeminiInteractions(apiKey, model, messages, sys, AbortSignal.timeout(25000));
-        if (inter.ok) return res.status(200).json({ reply: inter.reply });
-        return res.status(inter.status || 400).json({ error: inter.error });
-      }
-
-      return res.status(oaRes.status).json({ error: errMsg });
     }
 
     return res.status(400).json({ error: "Invalid action" });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    if (!res.headersSent) {
+      return res.status(err.name === "TimeoutError" ? 504 : 500).json({
+        error: err.name === "TimeoutError" ? "Model ne zyada time liya (Timeout). '⚡ Fast' mode ya Helium/Flash model use karein!" : err.message
+      });
+    }
+    res.end();
   }
 }
