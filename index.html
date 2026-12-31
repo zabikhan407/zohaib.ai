@@ -3,84 +3,346 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Global AI Key Detector & Chat</title>
+  <title>⚡ Zohaib AI Studio</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; height: 100dvh; }
+    :root {
+      --bg: #050811;
+      --panel: rgba(13, 19, 36, 0.92);
+      --border: rgba(56, 189, 248, 0.28);
+      --neon: #38bdf8;
+      --neon-purple: #a855f7;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 40%),
+        radial-gradient(circle at 85% 90%, rgba(168, 85, 247, 0.14), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    .navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 4px 20px rgba(56, 189, 248, 0.12);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+    }
+    .brand {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #38bdf8, #e0f2fe, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
+    }
+    .nav-btns { display: flex; gap: 8px; }
+
+    /* Collapsible Control Drawer */
     .top-panel {
-      background: #161b22; border-bottom: 1px solid #30363d; padding: 12px 14px;
-      display: flex; flex-direction: column; gap: 8px;
+      background: rgba(10, 15, 30, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.45);
+      transition: all 0.25s ease;
+      max-height: 60vh;
+      overflow-y: auto;
     }
+    .top-panel.collapsed { display: none; }
+
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
     input, select, button, textarea {
-      background: #0d1117; color: #e6edf3; border: 1px solid #30363d;
-      border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+      background: #090e1c;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s, transform 0.1s;
     }
-    input.grow, select.grow { flex: 1; min-width: 150px; }
-    button { background: #238636; border-color: #2ea043; color: #fff; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.blue { background: #1f6feb; border-color: #388bfd; }
-    button.orange { background: #9e6a03; border-color: #d29922; }
-    button.gray { background: #21262d; border-color: #30363d; }
-    #status { font-size: 12px; color: #8b949e; line-height: 1.4; }
-    #status.ok { color: #3fb950; font-weight: 600; }
-    #status.bad { color: #f85149; }
-    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
-    .user { align-self: flex-end; background: #1f6feb; color: #fff; }
-    .bot { align-self: flex-start; background: #161b22; border: 1px solid #30363d; }
-    .err { align-self: center; background: #3d1418; border: 1px solid #f85149; color: #ffa198; font-size: 13px; }
-    form { display: flex; gap: 8px; padding: 12px 14px; background: #161b22; border-top: 1px solid #30363d; }
-    textarea { flex: 1; resize: none; max-height: 110px; }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--neon);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    input.grow, select.grow { flex: 1; min-width: 145px; }
+
+    button {
+      cursor: pointer;
+      font-weight: 700;
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+    button.green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 0 12px rgba(16, 185, 129, 0.35); }
+    button.orange { background: linear-gradient(135deg, #d97706, #f59e0b); box-shadow: 0 0 10px rgba(245, 158, 11, 0.3); }
+    button.gray { background: #1e293b; border: 1px solid #334155; box-shadow: none; }
+    button.pill {
+      padding: 5px 10px; font-size: 12px; border-radius: 999px;
+      background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: none; color: #cbd5e1;
+    }
+    button.pill.active {
+      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+      color: #fff; border-color: transparent;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+
+    .sys-box {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 8px 10px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(168, 85, 247, 0.3);
+    }
+    .sys-label { font-size: 12px; font-weight: 700; color: #c084fc; letter-spacing: 0.3px; }
+    #systemInput { width: 100%; resize: vertical; min-height: 46px; max-height: 110px; font-size: 12.5px; font-weight: 500; }
+
+    #status { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.4; }
+    #status.ok { color: #34d399; text-shadow: 0 0 8px rgba(52, 211, 153, 0.35); }
+    #status.bad { color: #fb7185; }
+
+    /* Chat Area */
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 12px 15px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.6;
+      word-break: break-word;
+      animation: popIn 0.2s ease-out;
+    }
+    @keyframes popIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
+      border-bottom-right-radius: 4px;
+    }
+    .bot {
+      align-self: flex-start;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.12);
+      border-bottom-left-radius: 4px;
+      text-shadow: 0 0 1px rgba(255, 255, 255, 0.15);
+    }
+    .bot strong { color: #7dd3fc; font-weight: 800; }
+    .bot code {
+      background: #020617; color: #38bdf8; padding: 2px 6px; border-radius: 5px;
+      font-family: monospace; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .bot pre {
+      background: #020617; padding: 10px; border-radius: 8px; overflow-x: auto;
+      margin: 8px 0; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 13px;
+    }
+    .bot pre code { border: none; padding: 0; background: transparent; color: #e2e8f0; }
+
+    .msg-actions {
+      margin-top: 8px; display: flex; justify-content: flex-end;
+    }
+    .copy-btn {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: none; font-weight: 700;
+    }
+
+    .err {
+      align-self: center;
+      background: rgba(69, 10, 10, 0.9);
+      border: 1px solid #f43f5e;
+      color: #fecdd3;
+      font-size: 13.5px;
+      box-shadow: 0 0 15px rgba(244, 63, 94, 0.25);
+    }
+
+    .pulse { animation: glowPulse 1.2s infinite ease-in-out; }
+    @keyframes glowPulse {
+      0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.2); }
+      50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.6); }
+    }
+
+    /* Bottom Form */
+    form {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 20px rgba(56, 189, 248, 0.1);
+      align-items: flex-end;
+    }
+    #prompt {
+      flex: 1; resize: none; min-height: 42px; max-height: 120px;
+      font-size: 15px; font-weight: 600;
+    }
+    #sendBtn { height: 42px; padding: 0 18px; font-size: 14px; }
   </style>
 </head>
 <body>
-  <div class="top-panel">
-    <div class="row">
-      <input id="apiKey" class="grow" type="password" placeholder="API Key paste karein (sk-...)" />
-      <input id="customUrl" style="width: 170px;" type="text" placeholder="Optional Custom URL" />
-      <button type="button" id="detectBtn" onclick="detectKey()">Detect Working AIs</button>
+  <div class="navbar">
+    <div class="brand">⚡ ZOHAIB AI STUDIO</div>
+    <div class="nav-btns">
+      <button type="button" class="gray" style="padding:6px 10px;font-size:12px;" onclick="toggleSetup()">⚙️ Setup</button>
+      <button type="button" class="gray" style="padding:6px 10px;font-size:12px;" onclick="clearChat()">🗑 Clear</button>
     </div>
+  </div>
+
+  <div class="top-panel" id="topPanel">
     <div class="row">
-      <select id="providerSelect" style="min-width: 140px;" disabled onchange="onProviderChange()">
-        <option value="">Working Provider...</option>
+      <input id="apiKey" class="grow" type="password" placeholder="API Key paste karein (AIza..., gsk_..., sk-...)" />
+      <input id="customUrl" style="width: 155px;" type="text" placeholder="Optional Custom URL" />
+      <button type="button" id="detectBtn" class="green" onclick="detectKey()">⚡ Detect AIs</button>
+    </div>
+
+    <div class="row">
+      <select id="providerSelect" style="min-width: 145px;" disabled onchange="onProviderChange()">
+        <option value="">Provider...</option>
       </select>
       <select id="modelSelect" class="grow" disabled>
         <option value="">Models...</option>
       </select>
+      <button type="button" id="filterBtn" class="orange" disabled onclick="filterWorkingModels()">Filter Working ✅</button>
     </div>
-    <div class="row">
-      <button type="button" id="filterBtn" class="orange" disabled onclick="filterWorkingModels()">Filter Working Models Only</button>
-      <button type="button" class="gray" onclick="clearChat()">Clear Chat</button>
+
+    <div class="sys-box">
+      <div class="row" style="justify-content: space-between;">
+        <span class="sys-label">🧠 System Instructions (AI ko batayein kaise kaam karna hai):</span>
+      </div>
+      <div class="row">
+        <button type="button" class="pill active" onclick="setMode('simple', this)">✨ Simple</button>
+        <button type="button" class="pill" onclick="setMode('study', this)">📚 Study Mode</button>
+        <button type="button" class="pill" onclick="setMode('coding', this)">💻 Coding</button>
+        <button type="button" class="pill" onclick="setMode('custom', this)">✍️ Custom</button>
+      </div>
+      <textarea id="systemInput" placeholder="Yahan likhein ke AI kaise kaam kare..."></textarea>
     </div>
-    <div id="status">API key paste kar ke "Detect Working AIs" dabayein.</div>
+
+    <div id="status">API key paste kar ke "⚡ Detect AIs" dabayein.</div>
   </div>
 
   <div id="chat"></div>
 
   <form id="chatForm">
-    <textarea id="prompt" rows="1" placeholder="Pehle key detect karein, phir message likhein..."></textarea>
-    <button type="submit" id="sendBtn" class="blue" disabled>Send</button>
+    <textarea id="prompt" rows="1" placeholder="Apna sawal likhein..."></textarea>
+    <button type="submit" id="sendBtn" disabled>Send ⚡</button>
   </form>
 
   <script>
+    const PRESETS = {
+      simple: "You are a friendly, smart, and helpful AI assistant. Reply clearly, naturally, and accurately. If the user writes in Roman Urdu or Urdu, reply naturally in the same style so it is very easy to understand.",
+      study: "You are an expert, patient teacher and study tutor. Explain concepts step-by-step in simple words, give easy real-life examples, use clear headings and bullet points for exam preparation, and ask a quick practice question at the end if helpful.",
+      coding: "You are an expert senior programmer. Provide clean, bug-free, production-ready code with short, clear explanations and exact steps.",
+      custom: ""
+    };
+
     let detectedProviders = [];
     let currentKey = "";
     let history = [];
 
+    const topPanel = document.getElementById("topPanel");
     const statusEl = document.getElementById("status");
     const providerSelect = document.getElementById("providerSelect");
     const modelSelect = document.getElementById("modelSelect");
     const sendBtn = document.getElementById("sendBtn");
     const detectBtn = document.getElementById("detectBtn");
     const filterBtn = document.getElementById("filterBtn");
+    const systemInput = document.getElementById("systemInput");
     const chatBox = document.getElementById("chat");
     const promptInput = document.getElementById("prompt");
+
+    // Load saved system instruction or default to Simple
+    const savedSys = localStorage.getItem("zohaib_sys_instruction");
+    systemInput.value = savedSys !== null ? savedSys : PRESETS.simple;
+    systemInput.addEventListener("input", () => {
+      localStorage.setItem("zohaib_sys_instruction", systemInput.value);
+    });
+
+    function setMode(mode, btn) {
+      document.querySelectorAll(".pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (mode !== "custom") {
+        systemInput.value = PRESETS[mode];
+      } else {
+        systemInput.focus();
+      }
+      localStorage.setItem("zohaib_sys_instruction", systemInput.value);
+    }
+
+    function toggleSetup() {
+      topPanel.classList.toggle("collapsed");
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function formatMarkdown(raw) {
+      const blocks = [];
+      let text = raw.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+        blocks.push(`<pre><code>${escapeHtml(code.trim())}</code></pre>`);
+        return `@@BLOCK_${blocks.length - 1}@@`;
+      });
+      text = escapeHtml(text);
+      text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+      text = text.replace(/\n/g, "<br>");
+      blocks.forEach((b, i) => { text = text.replace(`@@BLOCK_${i}@@`, b); });
+      return text;
+    }
 
     function addMsg(text, cls) {
       const d = document.createElement("div");
       d.className = "msg " + cls;
-      d.textContent = text;
+      if (cls === "bot") {
+        d.innerHTML = formatMarkdown(text);
+        const actions = document.createElement("div");
+        actions.className = "msg-actions";
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "copy-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(text);
+          copyBtn.textContent = "Copied ✓";
+          setTimeout(() => copyBtn.textContent = "Copy", 1500);
+        };
+        actions.appendChild(copyBtn);
+        d.appendChild(actions);
+      } else {
+        d.textContent = text;
+      }
       chatBox.appendChild(d);
       chatBox.scrollTop = chatBox.scrollHeight;
       return d;
@@ -103,7 +365,7 @@
       if (!p) return;
       populateModels(p.models);
       statusEl.className = "ok";
-      statusEl.textContent = `Selected: ${p.provider} (${p.models.length} models). "Filter Working Models Only" se sirf 100% working models rakh sakte hain.`;
+      statusEl.textContent = `⚡ Ready: ${p.provider} (${p.models.length} models). Default working model select ho gaya hai!`;
     }
 
     async function detectKey() {
@@ -118,7 +380,7 @@
       filterBtn.disabled = true;
       sendBtn.disabled = true;
       statusEl.className = "";
-      statusEl.textContent = "Duniya ke sab AI providers par check ho raha hai...";
+      statusEl.textContent = "⚡ Duniya ke sab AI providers par check ho raha hai...";
 
       try {
         const res = await fetch("/api/universal", {
@@ -163,7 +425,7 @@
       const allModels = [...p.models];
       const working = [];
       const batchSize = 5;
-      const limit = Math.min(allModels.length, 40);
+      const limit = Math.min(allModels.length, 30);
 
       filterBtn.disabled = true;
       sendBtn.disabled = true;
@@ -171,7 +433,7 @@
 
       for (let i = 0; i < limit; i += batchSize) {
         const batch = allModels.slice(i, i + batchSize);
-        statusEl.textContent = `Models test ho rahe hain (${Math.min(i + batchSize, limit)}/${limit})... Working mile: ${working.length}`;
+        statusEl.textContent = `⚡ Models check ho rahe hain (${Math.min(i + batchSize, limit)}/${limit})... Working: ${working.length}`;
         try {
           const res = await fetch("/api/universal", {
             method: "POST",
@@ -185,9 +447,7 @@
             })
           });
           const data = await res.json();
-          if (data.workingModels?.length) {
-            working.push(...data.workingModels);
-          }
+          if (data.workingModels?.length) working.push(...data.workingModels);
         } catch {}
       }
 
@@ -195,10 +455,10 @@
         p.models = working;
         populateModels(working);
         statusEl.className = "ok";
-        statusEl.textContent = `Sirf ${working.length} 100% working models bache hain! Ab koi bhi select karke use karein.`;
+        statusEl.textContent = `⚡ Done! Sirf ${working.length} working models rakhe gaye hain.`;
       } else {
         statusEl.className = "bad";
-        statusEl.textContent = "Koi bhi model chat test pass nahi kar saka (shayad balance $0 hai ya key limit khatam hai).";
+        statusEl.textContent = "Koi bhi model pass nahi hua (balance ya rate limit check karein).";
       }
 
       filterBtn.disabled = false;
@@ -215,8 +475,14 @@
       addMsg(text, "user");
       history.push({ role: "user", content: text });
       promptInput.value = "";
+      promptInput.style.height = "42px";
       sendBtn.disabled = true;
-      const loading = addMsg("Jawab likh raha hoon...", "bot");
+
+      const loading = document.createElement("div");
+      loading.className = "msg bot pulse";
+      loading.textContent = "⚡ Jawab tayyar ho raha hai...";
+      chatBox.appendChild(loading);
+      chatBox.scrollTop = chatBox.scrollHeight;
 
       try {
         const res = await fetch("/api/universal", {
@@ -228,11 +494,13 @@
             providerType: p.type,
             baseUrl: p.baseUrl,
             model: modelSelect.value,
-            messages: history
+            messages: history,
+            systemInstruction: systemInput.value.trim()
           })
         });
         const data = await res.json();
         loading.remove();
+
         if (!res.ok || data.error) {
           addMsg("Error: " + (data.error || "Failed"), "err");
         } else {
@@ -245,6 +513,11 @@
       } finally {
         sendBtn.disabled = false;
       }
+    });
+
+    promptInput.addEventListener("input", () => {
+      promptInput.style.height = "42px";
+      promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
     });
 
     promptInput.addEventListener("keydown", (e) => {
