@@ -29,6 +29,37 @@ const PROVIDERS = [
 
 const IGNORE_UTILITY_REGEX = /(embedding|rerank|bge-|moderation|^aqa$)/i;
 
+const KNOWN_DATES = [
+  ["claude-opus-5-6", "Dec 21, 2026"],
+  ["claude-sonnet-5-6", "Dec 21, 2026"],
+  ["gemini-helium", "Dec 18, 2026"],
+  ["lyria-4", "Dec 15, 2026"],
+  ["nano-banana-3", "Dec 8, 2026"],
+  ["gemini-4-neon", "Nov 18, 2026"],
+  ["gpt-6.2", "Nov 17, 2026"],
+  ["gemini-4-hydrogen", "Nov 12, 2026"],
+  ["gemini-4-carbon", "Nov 10, 2026"],
+  ["claude-fable-5-2", "Nov 9, 2026"],
+  ["claude-mythos-5-2", "Nov 9, 2026"],
+  ["gemini-4-argon", "Oct 13, 2026"],
+  ["claude-haiku-5-5", "Oct 7, 2026"],
+  ["nano-banana-2.1", "Oct 6, 2026"],
+  ["claude-sonnet-5-5", "Sep 28, 2026"],
+  ["claude-opus-5-5", "Sep 22, 2026"],
+  ["gemini-3.8", "Sep 2, 2026"],
+  ["gemini-3.7", "Aug 13, 2026"],
+  ["deepseek-v4-pro", "Aug 13, 2026"],
+  ["gemini-3.6", "Jul 21, 2026"],
+  ["gemini-3.5-flash-lite", "Jul 21, 2026"],
+  ["gemini-3.5-flash", "May 19, 2026"],
+  ["gemini-3.1", "Jul 2026"],
+  ["claude-sonnet-4-6", "Feb 2026"],
+  ["claude-opus-4-6", "Feb 2026"],
+  ["gpt-5", "Aug 2025"],
+  ["gemini-2.5", "2025"],
+  ["gemini-2.0", "2024"]
+];
+
 function classifyModel(id) {
   if (/(veo|sora|kling|runway|luma|hailuo|pika|t2v|video)/i.test(id)) return "video";
   if (/(dall-e|gpt-image|imagen|flux|stable-diffusion|midjourney|recraft|ideogram|seedream|t2i|-image|image-preview|nano-banana)/i.test(id)) return "image";
@@ -38,25 +69,72 @@ function classifyModel(id) {
   return "chat";
 }
 
-function modelVersionScore(id) {
-  let score = 0;
+function isHeavyCodingCapable(id) {
+  return /(helium|carbon|neon|hydrogen|opus|fable|sonnet|astra|sol|codex|coder|codestral|devstral|deepseek-v4|deepseek-r1|grok-4|qwen.*coder|pro)/i.test(id);
+}
+
+function getTier(id, idx) {
   const low = id.toLowerCase();
+  if (idx === 0) return "top";
+  if (/(helium|carbon|neon|astra|fable|mythos|opus|ultra|pro|405b|235b|grok-4|deepseek-v4|deepseek-r1|imagen-4|lyria-4|nano-banana-3|gpt-6|gpt-5\.5|gpt-5\.4)/.test(low)) return "heavy";
+  if (/(lite|mini|nano|haiku|8b|7b|3b|1b|small|tiny)/.test(low)) return "lite";
+  return "fast";
+}
 
-  // Extract date markers (2026 > 2025 > 2024)
-  const yearMatch = low.match(/(202[3-9])[-_]?(\d{2})?/);
-  if (yearMatch) {
-    score += (parseInt(yearMatch[1], 10) - 2020) * 50 + (yearMatch[2] ? parseInt(yearMatch[2], 10) : 0);
+function extractDateLabel(id, createdSec) {
+  const low = id.toLowerCase();
+  // 1. From explicit YYYY-MM-DD or YYYYMMDD in model ID
+  const fullDate = low.match(/(202[3-9])[-_]?(\d{2})[-_]?(\d{2})/);
+  if (fullDate) {
+    const dt = new Date(`${fullDate[1]}-${fullDate[2]}-${fullDate[3]}`);
+    if (!isNaN(dt.getTime())) {
+      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
   }
+  // 2. From API created unix timestamp
+  if (createdSec && Number(createdSec) > 1600000000) {
+    const dt = new Date(Number(createdSec) * 1000);
+    if (!isNaN(dt.getTime())) {
+      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
+  }
+  // 3. From known release table
+  for (const [key, label] of KNOWN_DATES) {
+    if (low.includes(key)) return label;
+  }
+  // 4. Year fallback in ID
+  const ym = low.match(/(202[3-9])/);
+  if (ym) return ym[1];
+  return "Standard";
+}
 
-  // Strip parameter sizes (70b, 32b, 128k) & dates so they don't spoof version numbers
-  const stripped = low
-    .replace(/202\d[-_]?\d{0,4}/g, "")
-    .replace(/\b\d+(\.\d+)?[bkmt]\b/gi, "");
+function modelPowerScore(id, createdSec) {
+  const low = id.toLowerCase();
+  let score = 0;
 
-  // Find highest semantic version like 5.4, 4.6, 3.8, 3.5, 2.5, o4, o3
+  // Explicit flagship heavy boosts (Latest & Strongest on top)
+  if (low === "gemini-helium" || low.startsWith("gemini-helium-")) score += 9500;
+  if (low.includes("gemini-4-carbon")) score += 9300;
+  if (low.includes("gemini-4-neon")) score += 9150;
+  if (low.includes("gemini-4-hydrogen")) score += 9000;
+  if (low.includes("gemini-4-argon")) score += 8850;
+  if (low.includes("nano-banana-3")) score += 8900;
+  if (low.includes("lyria-4")) score += 8900;
+
+  if (low.includes("claude-opus-5-6")) score += 9500;
+  if (low.includes("claude-fable-5-2")) score += 9400;
+  if (low.includes("claude-sonnet-5-6")) score += 9100;
+  if (low.includes("claude-haiku-5-5")) score += 8600;
+
+  if (low.includes("gpt-6.3-astra")) score += 9500;
+  if (low.includes("gpt-6.2-astra")) score += 9400;
+  if (low.includes("gpt-6.2-sol")) score += 9200;
+  if (low.includes("gpt-6.1-terra")) score += 8800;
+
+  // General semantic version score
+  const stripped = low.replace(/202\d[-_]?\d{0,4}/g, "").replace(/\b\d+(\.\d+)?[bkmt]\b/gi, "");
   let bestVer = 0;
-  const verMatches = stripped.matchAll(/(?:^|[-_/o])(\d{1,2})(?:\.(\d{1,2}))?(?=$|[-_./])/g);
-  for (const m of verMatches) {
+  for (const m of stripped.matchAll(/(?:^|[-_/o])(\d{1,2})(?:\.(\d{1,2}))?(?=$|[-_./])/g)) {
     const maj = parseInt(m[1], 10);
     const min = m[2] ? parseInt(m[2], 10) : 0;
     if (maj <= 15) {
@@ -64,39 +142,60 @@ function modelVersionScore(id) {
       if (val > bestVer) bestVer = val;
     }
   }
-  score += bestVer * 10;
+  score += bestVer * 12;
 
-  if (low.includes("latest")) score += 45;
-  if (low.includes("pro") || low.includes("opus") || low.includes("ultra")) score += 18;
-  if (low.includes("sonnet") || low.includes("flash")) score += 12;
-  if (low.includes("lite") || low.includes("mini") || low.includes("haiku")) score += 6;
-  if (low.includes("preview") || low.includes("exp")) score += 4;
-  if (low.includes("legacy") || low.includes("deprecated") || /gemini-1\.|gemini-2\.0|gpt-3\.5/.test(low)) score -= 500;
+  // Parameter size tie-breaker (405b > 235b > 72b > 32b > 8b)
+  const paramMatch = low.match(/\b(\d{1,3})b\b/);
+  if (paramMatch) score += parseInt(paramMatch[1], 10) * 1.5;
 
+  // Capability tier weights (Heaviest > Strong > Fast > Lite)
+  if (/(astra|fable|mythos|opus|carbon|ultra)/.test(low)) score += 600;
+  else if (/(helium|neon|hydrogen|pro|sonnet|sol|large|heavy|reasoner|r1)/.test(low)) score += 420;
+  else if (/(flash|argon|terra|medium)/.test(low) && !/lite/.test(low)) score += 220;
+  else if (/(lite|mini|nano|haiku|small|tiny|luna)/.test(low)) score += 80;
+
+  if (low.includes("latest")) score += 180;
+  if (low.includes("preview") || low.includes("exp")) score -= 30;
+  if (low.includes("legacy") || low.includes("deprecated") || /gemini-1\.|gemini-2\.0|gpt-3\.5/.test(low)) score -= 4000;
+
+  if (createdSec && Number(createdSec) > 1600000000) {
+    score += Math.floor((Number(createdSec) - 1700000000) / 86400);
+  }
   return score;
 }
 
-function buildModelObjects(rawIds, isGemini = false) {
+function buildModelObjects(rawEntries, isGemini = false) {
   const seen = new Set();
   const list = [];
-  for (const raw of rawIds) {
-    const id = isGemini ? raw.replace(/^models\//, "") : raw;
+
+  for (const entry of rawEntries) {
+    const rawId = typeof entry === "string" ? entry : entry?.id;
+    const createdSec = typeof entry === "object" ? entry?.created : null;
+    const id = isGemini && rawId ? rawId.replace(/^models\//, "") : rawId;
     if (!id || seen.has(id) || IGNORE_UTILITY_REGEX.test(id)) continue;
     seen.add(id);
+
     list.push({
       id,
       category: classifyModel(id),
-      score: modelVersionScore(id)
+      codingCapable: isHeavyCodingCapable(id),
+      dateLabel: extractDateLabel(id, createdSec),
+      score: modelPowerScore(id, createdSec)
     });
   }
 
-  // Sort: highest version/latest first!
   list.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     return a.id.localeCompare(b.id);
   });
 
-  return list.map(({ id, category }) => ({ id, category }));
+  return list.map((m, idx) => ({
+    id: m.id,
+    category: m.category,
+    codingCapable: m.codingCapable || m.category === "coding",
+    dateLabel: m.dateLabel,
+    tier: getTier(m.id, idx)
+  }));
 }
 
 async function safeJson(res) {
@@ -188,20 +287,9 @@ async function checkProvider(provider, apiKey) {
       });
       if (!res.ok) return { ok: false, name: provider.name, status: res.status };
       const data = await safeJson(res);
-      let models = buildModelObjects((data?.data || []).map(m => m.id), true);
+      let models = buildModelObjects(data?.data || [], true);
       if (models.length === 0) {
-        models = buildModelObjects(["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-flash-latest"], true);
-      }
-
-      // Probe top 5 chat models to prioritize a 100% verified working chat model at top
-      const chatCandidates = models.filter(m => m.category === "chat").slice(0, 5);
-      const topProbe = await Promise.allSettled(
-        chatCandidates.map(async (m) => ({ id: m.id, ...(await pingChat("gemini", provider.baseUrl, apiKey, m.id)) }))
-      );
-      const firstWorkingId = topProbe.find(x => x.status === "fulfilled" && x.value.ok)?.value?.id;
-      if (firstWorkingId) {
-        const hit = models.find(m => m.id === firstWorkingId);
-        models = [hit, ...models.filter(m => m.id !== firstWorkingId)];
+        models = buildModelObjects(["gemini-helium", "gemini-4-carbon", "gemini-3.5-flash-lite"], true);
       }
       return { ok: true, provider: provider.name, type: "gemini", baseUrl: provider.baseUrl, models };
     }
@@ -211,7 +299,7 @@ async function checkProvider(provider, apiKey) {
       if (!authRes.ok) return { ok: false, name: provider.name, status: authRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = buildModelObjects((data?.data || []).map(m => m.id));
+      const models = buildModelObjects(data?.data || []);
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
@@ -220,7 +308,7 @@ async function checkProvider(provider, apiKey) {
       if (!whoRes.ok) return { ok: false, name: provider.name, status: whoRes.status };
       const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = buildModelObjects((data?.data || []).map(m => m.id));
+      const models = buildModelObjects(data?.data || []);
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
@@ -233,8 +321,8 @@ async function checkProvider(provider, apiKey) {
           type: "searchx",
           baseUrl: provider.baseUrl,
           models: [
-            { id: "searchx-answer", category: "search" },
-            { id: "searchx-web-search", category: "search" }
+            { id: "searchx-answer", category: "search", codingCapable: false, dateLabel: "Live Web", tier: "top" },
+            { id: "searchx-web-search", category: "search", codingCapable: false, dateLabel: "Live Web", tier: "fast" }
           ]
         };
       }
@@ -262,7 +350,7 @@ async function checkProvider(provider, apiKey) {
       });
       if (res.ok) {
         const data = await safeJson(res);
-        const models = buildModelObjects((data?.data || []).map(m => m.id));
+        const models = buildModelObjects(data?.data || []);
         return { ok: true, provider: provider.name, type: "anthropic", baseUrl: provider.baseUrl, models };
       }
       return { ok: false, name: provider.name, status: res.status };
@@ -280,7 +368,7 @@ async function checkProvider(provider, apiKey) {
 
     if (!realRes.ok) return { ok: false, name: provider.name, status: realRes.status };
     const data = await safeJson(realRes);
-    const models = buildModelObjects((data?.data || []).map(m => m.id));
+    const models = buildModelObjects(data?.data || []);
     if (models.length === 0) return { ok: false, name: provider.name, status: "NoModels" };
 
     const isPublicModels = provider.type === "public_models_verify" || (dummyRes && dummyRes.ok);
@@ -365,7 +453,6 @@ export default async function handler(req, res) {
       const lastPrompt = messages?.[messages.length - 1]?.content || "";
       const modCat = category || classifyModel(model || "");
 
-      // IMAGE GENERATION
       if (modCat === "image") {
         if (providerType === "gemini") {
           const cleanM = model.replace(/^models\//, "");
@@ -416,7 +503,6 @@ export default async function handler(req, res) {
         }
       }
 
-      // AUDIO TTS GENERATION
       if (modCat === "audio" && /(tts|speech)/i.test(model) && providerType !== "gemini") {
         const audRes = await fetch(`${baseUrl}/audio/speech`, {
           method: "POST",
@@ -432,10 +518,9 @@ export default async function handler(req, res) {
       }
 
       if (modCat === "video") {
-        return res.status(400).json({ error: "Video generation models async job use karte hain — chat/image/coding models use karein ya provider ki official video studio site use karein." });
+        return res.status(400).json({ error: "Video generation async job leti hai — chat, coding ya image model select karein." });
       }
 
-      // SEARCHX
       if (providerType === "searchx") {
         const q = encodeURIComponent(lastPrompt);
         const endpoint = model === "searchx-web-search" ? "search" : "answer";
@@ -454,7 +539,6 @@ export default async function handler(req, res) {
         }
       }
 
-      // ANTHROPIC
       if (providerType === "anthropic") {
         const body = { model, max_tokens: 4096, messages };
         if (sys) body.system = sys;
@@ -468,7 +552,6 @@ export default async function handler(req, res) {
         return res.status(200).json({ reply: antData?.content?.[0]?.text || "No reply" });
       }
 
-      // STANDARD CHAT / CODING / SEARCH (OPENAI + GEMINI)
       const finalMessages = sys ? [{ role: "system", content: sys }, ...(messages || [])] : (messages || []);
       const oaRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
