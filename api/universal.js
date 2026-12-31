@@ -74,7 +74,14 @@ function isHeavyCodingCapable(id) {
 }
 
 function isReasoningModel(id) {
-  return /(carbon|hydrogen|neon|argon|gemini-3|o1|o3|o4|gpt-5|gpt-6|r1|reasoner|thinking|grok-4|fable|mythos|opus)/i.test(id);
+  return /(carbon|hydrogen|neon|argon|helium|gemini-3|o1|o3|o4|gpt-5|gpt-6|r1|reasoner|thinking|grok-4|fable|mythos|opus)/i.test(id);
+}
+
+function getEffortLevel(providerType, model, mode) {
+  const isGemini4Core = /gemini-4-(carbon|neon|hydrogen|argon)/i.test(model);
+  if (mode === "fast") return (providerType === "gemini" && !isGemini4Core) ? "minimal" : "low";
+  if (mode === "deep") return "high";
+  return "medium";
 }
 
 function getTier(id, idx) {
@@ -108,7 +115,6 @@ function modelPowerScore(id, createdSec) {
   const low = id.toLowerCase();
   let score = 0;
 
-  // Heavy Frontier Models ranked by true heaviness + capability
   if (low.includes("gemini-4-carbon")) score += 9800;
   if (low.includes("gemini-4-neon")) score += 9600;
   if (low.includes("gemini-4-hydrogen")) score += 9450;
@@ -209,14 +215,12 @@ async function callGeminiInteractions(apiKey, model, messages, systemInstruction
     inputText = `Conversation so far:\n${prev}\n\nUser: ${lastMsg}`;
   }
 
-  const thinkingMap = { fast: "minimal", normal: "low", deep: "high" };
+  const level = getEffortLevel("gemini", model, speedMode || "fast");
   const payload = {
     model: model.replace(/^models\//, ""),
     input: inputText,
     store: false,
-    generation_config: {
-      thinking_level: thinkingMap[speedMode] || "low"
-    }
+    generation_config: { thinking_level: level }
   };
   if (systemInstruction) payload.system_instruction = systemInstruction;
 
@@ -228,9 +232,8 @@ async function callGeminiInteractions(apiKey, model, messages, systemInstruction
   });
   let d = await safeJson(r);
 
-  // Fallback without thinking_level if model doesn't support minimal/thinking_level
   if (!r.ok && /thinking_level|minimal|generation_config/i.test(cleanError(d))) {
-    delete payload.generation_config;
+    payload.generation_config = { thinking_level: "low" };
     r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
@@ -264,15 +267,12 @@ async function pingChat(type, baseUrl, apiKey, model) {
     return { ok: r.ok, status: r.status, error: cleanError(d) };
   }
   if (type === "searchx") {
-    const r = await fetch(`${baseUrl}/suggest?q=ai`, {
-      headers: { "Authorization": `Bearer ${apiKey}` },
-      signal
-    });
+    const r = await fetch(`${baseUrl}/suggest?q=ai`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
     return { ok: r.ok, status: r.status };
   }
 
   const body = { model, messages: [{ role: "user", content: "hi" }] };
-  if (isReasoningModel(model)) body.reasoning_effort = type === "gemini" ? "minimal" : "low";
+  if (isReasoningModel(model)) body.reasoning_effort = getEffortLevel(type, model, "fast");
 
   let r = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -347,9 +347,7 @@ async function checkProvider(provider, apiKey) {
 
     if (provider.type === "perplexity") {
       const test = await pingChat("openai", provider.baseUrl, apiKey, "sonar");
-      if (test.ok) {
-        return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: buildModelObjects(["sonar-reasoning-pro", "sonar-pro", "sonar"]) };
-      }
+      if (test.ok) return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: buildModelObjects(["sonar-reasoning-pro", "sonar-pro", "sonar"]) };
       return { ok: false, name: provider.name, status: test.status };
     }
 
@@ -561,15 +559,9 @@ export default async function handler(req, res) {
         return res.status(200).json({ reply: antData?.content?.[0]?.text || "No reply" });
       }
 
-      // STREAMING CHAT WITH SMART THINKING-LEVEL CONTROL (NEVER HANGS!)
       const finalMessages = sys ? [{ role: "system", content: sys }, ...(messages || [])] : (messages || []);
-      const effortMap = {
-        fast: providerType === "gemini" ? "minimal" : "low",
-        normal: "medium",
-        deep: "high"
-      };
       const payload = { model, messages: finalMessages, stream: true };
-      if (isReasoningModel(model)) payload.reasoning_effort = effortMap[mode] || "low";
+      if (isReasoningModel(model)) payload.reasoning_effort = getEffortLevel(providerType, model, mode);
 
       let oaRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
@@ -582,9 +574,9 @@ export default async function handler(req, res) {
         const errD = await safeJson(oaRes);
         const errMsg = cleanError(errD);
 
-        // Auto-retry if reasoning_effort / stream rejected
         if (payload.reasoning_effort && /reasoning_effort|minimal|unsupported|unknown/i.test(errMsg)) {
-          delete payload.reasoning_effort;
+          if (payload.reasoning_effort === "minimal") payload.reasoning_effort = "low";
+          else delete payload.reasoning_effort;
           oaRes = await fetch(`${baseUrl}/chat/completions`, {
             method: "POST",
             headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
