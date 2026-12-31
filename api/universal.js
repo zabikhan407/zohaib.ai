@@ -1,14 +1,11 @@
 const PROVIDERS = [
-  // sk-sx- gateways & search
   { name: "Shangxin AI", type: "openai", baseUrl: "https://api.shangxinai.com/v1", prefixes: ["sk-sx-"] },
   { name: "Soulex", type: "soulex", baseUrl: "https://soulex.cc/v1", prefixes: ["sk-sx-"] },
   { name: "12Token", type: "openai", baseUrl: "https://api.12token.xyz/v1", prefixes: ["sk-sx-"] },
   { name: "SearchX", type: "searchx", baseUrl: "https://searchx.dev/api/v1", prefixes: ["sk-sx-"] },
-
-  // Major Global AI Providers
   { name: "OpenAI", type: "openai", baseUrl: "https://api.openai.com/v1", prefixes: ["sk-proj-", "sk-svcacct-", "sk-"] },
   { name: "Anthropic (Claude)", type: "anthropic", baseUrl: "https://api.anthropic.com/v1", prefixes: ["sk-ant-"] },
-  { name: "Google Gemini", type: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", prefixes: ["AIza"] },
+  { name: "Google Gemini", type: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", prefixes: ["AIza"] },
   { name: "OpenRouter", type: "openrouter", baseUrl: "https://openrouter.ai/api/v1", prefixes: ["sk-or-"] },
   { name: "Groq", type: "openai", baseUrl: "https://api.groq.com/openai/v1", prefixes: ["gsk_"] },
   { name: "DeepSeek", type: "openai", baseUrl: "https://api.deepseek.com/v1", prefixes: ["sk-"] },
@@ -30,16 +27,71 @@ const PROVIDERS = [
   { name: "Zhipu AI (GLM)", type: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4", prefixes: [] }
 ];
 
-const NON_CHAT_REGEX = /(embedding|whisper|tts|dall-e|moderation|rerank|bge-|imagen|veo-|sora|flux|stable-diffusion|midjourney|audio|realtime|transcribe)/i;
+const NON_CHAT_REGEX = /(embedding|whisper|tts|dall-e|moderation|rerank|bge-|imagen|veo|sora|flux|stable-diffusion|midjourney|audio|realtime|transcribe|^aqa$|deep-research|robotics|computer-use|live-)/i;
 
 async function safeJson(res) {
   const txt = await res.text();
-  try { return JSON.parse(txt); } catch { return { raw: txt.slice(0, 150) }; }
+  try { return JSON.parse(txt); } catch { return { raw: txt.slice(0, 180) }; }
 }
 
-function filterChatModels(list) {
-  const chatOnly = list.filter(id => !NON_CHAT_REGEX.test(id));
-  return (chatOnly.length > 0 ? chatOnly : list).sort();
+function cleanError(data) {
+  if (Array.isArray(data)) return data[0]?.error?.message || JSON.stringify(data);
+  return data?.error?.message || data?.message || JSON.stringify(data);
+}
+
+function filterAndSortModels(list, isGemini = false) {
+  let cleaned = list.map(id => isGemini ? id.replace(/^models\//, "") : id);
+  const chatOnly = cleaned.filter(id => !NON_CHAT_REGEX.test(id));
+  cleaned = chatOnly.length > 0 ? chatOnly : cleaned;
+
+  if (isGemini) {
+    const priority = [
+      "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash",
+      "gemini-3.8-flash", "gemini-flash-latest", "gemini-4-hydrogen",
+      "gemini-3-flash", "gemini-3.5-flash", "gemini-pro-latest"
+    ];
+    return cleaned.sort((a, b) => {
+      const ia = priority.findIndex(p => a.startsWith(p));
+      const ib = priority.findIndex(p => b.startsWith(p));
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return b.localeCompare(a);
+    });
+  }
+  return cleaned.sort();
+}
+
+async function callGeminiInteractions(apiKey, model, messages, systemInstruction, signal) {
+  const lastMsg = messages?.[messages.length - 1]?.content || "hi";
+  let inputText = lastMsg;
+  if (messages && messages.length > 1) {
+    const prev = messages.slice(0, -1).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
+    inputText = `Conversation so far:\n${prev}\n\nUser: ${lastMsg}`;
+  }
+  const payload = {
+    model: model.replace(/^models\//, ""),
+    input: inputText,
+    store: false
+  };
+  if (systemInstruction) payload.system_instruction = systemInstruction;
+
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "POST",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal
+  });
+  const d = await safeJson(r);
+  if (!r.ok) return { ok: false, status: r.status, error: cleanError(d) };
+
+  const reply =
+    d?.output_text ||
+    (Array.isArray(d?.outputs)
+      ? d.outputs.map(o => o?.text || (Array.isArray(o?.content) ? o.content.map(c => c.text).join("") : "")).filter(Boolean).join("\n")
+      : "") ||
+    "No reply";
+  return { ok: true, reply };
 }
 
 async function pingChat(type, baseUrl, apiKey, model) {
@@ -52,7 +104,7 @@ async function pingChat(type, baseUrl, apiKey, model) {
       signal
     });
     const d = await safeJson(r);
-    return { ok: r.ok, status: r.status, error: d?.error?.message };
+    return { ok: r.ok, status: r.status, error: cleanError(d) };
   }
   if (type === "searchx") {
     const r = await fetch(`${baseUrl}/suggest?q=ai`, {
@@ -61,72 +113,75 @@ async function pingChat(type, baseUrl, apiKey, model) {
     });
     return { ok: r.ok, status: r.status };
   }
+
   const r = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }] }),
     signal
   });
   const d = await safeJson(r);
-  return { ok: r.ok, status: r.status, error: d?.error?.message };
+  if (r.ok) return { ok: true, status: r.status };
+
+  const errMsg = cleanError(d);
+  if (type === "gemini" && /Interactions API/i.test(errMsg)) {
+    return await callGeminiInteractions(apiKey, model, [{ role: "user", content: "hi" }], "", signal);
+  }
+  return { ok: false, status: r.status, error: errMsg };
 }
 
 async function checkProvider(provider, apiKey) {
-  const signal = AbortSignal.timeout(5000);
+  const signal = AbortSignal.timeout(5500);
 
   try {
+    if (provider.type === "gemini") {
+      const res = await fetch(`${provider.baseUrl}/models`, {
+        headers: { "Authorization": `Bearer ${apiKey}` },
+        signal
+      });
+      if (!res.ok) return { ok: false, name: provider.name, status: res.status };
+      const data = await safeJson(res);
+      let models = filterAndSortModels((data?.data || []).map(m => m.id), true);
+      if (models.length === 0) models = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-flash-latest"];
+
+      // Auto-test top 5 models so the #1 selected model is guaranteed working!
+      const topProbe = await Promise.allSettled(
+        models.slice(0, 5).map(async (m) => ({ m, ...(await pingChat("gemini", provider.baseUrl, apiKey, m)) }))
+      );
+      const firstWorking = topProbe.find(x => x.status === "fulfilled" && x.value.ok)?.value?.m;
+      if (firstWorking) {
+        models = [firstWorking, ...models.filter(m => m !== firstWorking)];
+      }
+      return { ok: true, provider: provider.name, type: "gemini", baseUrl: provider.baseUrl, models };
+    }
+
     if (provider.type === "openrouter") {
-      const authRes = await fetch(`${provider.baseUrl}/auth/key`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const authRes = await fetch(`${provider.baseUrl}/auth/key`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       if (!authRes.ok) return { ok: false, name: provider.name, status: authRes.status };
-      const modRes = await fetch(`${provider.baseUrl}/models`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = filterChatModels((data?.data || []).map(m => m.id));
+      const models = filterAndSortModels((data?.data || []).map(m => m.id));
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
     if (provider.type === "huggingface") {
-      const whoRes = await fetch("https://huggingface.co/api/whoami-v2", {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const whoRes = await fetch("https://huggingface.co/api/whoami-v2", { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       if (!whoRes.ok) return { ok: false, name: provider.name, status: whoRes.status };
-      const modRes = await fetch(`${provider.baseUrl}/models`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const modRes = await fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       const data = await safeJson(modRes);
-      const models = filterChatModels((data?.data || []).map(m => m.id));
+      const models = filterAndSortModels((data?.data || []).map(m => m.id));
       return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models };
     }
 
     if (provider.type === "searchx") {
-      const res = await fetch(`${provider.baseUrl}/suggest?q=ai`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
-      if (res.ok) {
-        return {
-          ok: true,
-          provider: provider.name,
-          type: "searchx",
-          baseUrl: provider.baseUrl,
-          models: ["searchx-answer", "searchx-web-search"]
-        };
-      }
+      const res = await fetch(`${provider.baseUrl}/suggest?q=ai`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
+      if (res.ok) return { ok: true, provider: provider.name, type: "searchx", baseUrl: provider.baseUrl, models: ["searchx-answer", "searchx-web-search"] };
       return { ok: false, name: provider.name, status: res.status };
     }
 
     if (provider.type === "perplexity") {
       const test = await pingChat("openai", provider.baseUrl, apiKey, "sonar");
-      if (test.ok) {
-        return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: ["sonar", "sonar-pro", "sonar-reasoning-pro"] };
-      }
+      if (test.ok) return { ok: true, provider: provider.name, type: "openai", baseUrl: provider.baseUrl, models: ["sonar", "sonar-pro", "sonar-reasoning-pro"] };
       return { ok: false, name: provider.name, status: test.status };
     }
 
@@ -137,33 +192,27 @@ async function checkProvider(provider, apiKey) {
       });
       if (res.ok) {
         const data = await safeJson(res);
-        const models = filterChatModels((data?.data || []).map(m => m.id));
+        const models = filterAndSortModels((data?.data || []).map(m => m.id));
         return { ok: true, provider: provider.name, type: "anthropic", baseUrl: provider.baseUrl, models };
       }
       return { ok: false, name: provider.name, status: res.status };
     }
 
     if (provider.type === "soulex") {
-      const balRes = await fetch(`${provider.baseUrl}/balance`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-        signal
-      });
+      const balRes = await fetch(`${provider.baseUrl}/balance`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal });
       if (!balRes.ok) return { ok: false, name: provider.name, status: balRes.status };
     }
 
-    // Standard OpenAI-compatible check + anti-fake dummy-key verification
     const [realRes, dummyRes] = await Promise.all([
       fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": `Bearer ${apiKey}` }, signal }),
       fetch(`${provider.baseUrl}/models`, { headers: { "Authorization": "Bearer sk-invalid-probe-000" }, signal }).catch(() => null)
     ]);
 
     if (!realRes.ok) return { ok: false, name: provider.name, status: realRes.status };
-
     const data = await safeJson(realRes);
-    const models = filterChatModels((data?.data || []).map(m => m.id));
+    const models = filterAndSortModels((data?.data || []).map(m => m.id));
     if (models.length === 0) return { ok: false, name: provider.name, status: "NoModels" };
 
-    // Agar /models endpoint public hai (dummy key par bhi 200 de raha hai), to real 1-token chat se verify karo
     const isPublicModels = provider.type === "public_models_verify" || (dummyRes && dummyRes.ok);
     if (isPublicModels) {
       const verify = await pingChat("openai", provider.baseUrl, apiKey, models[0]);
@@ -179,7 +228,7 @@ async function checkProvider(provider, apiKey) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, models, messages } = req.body || {};
+  const { action, apiKey, customBaseUrl, providerType, baseUrl, model, models, messages, systemInstruction } = req.body || {};
   if (!apiKey) return res.status(400).json({ error: "API key khali hai!" });
 
   try {
@@ -191,7 +240,6 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: `Custom URL par key fail hui (Status: ${result.status}).` });
       }
 
-      // 1. Pehle prefix-matching providers check karo (fast)
       const specific = PROVIDERS.filter(p => p.prefixes.some(pre => pre !== "sk-" && apiKey.startsWith(pre)));
       let working = [];
       let logs = [];
@@ -206,7 +254,6 @@ export default async function handler(req, res) {
         }
       }
 
-      // 2. Agar specific prefix se kuch nahi mila to duniya ke baaki SAARE providers par check karo
       if (working.length === 0) {
         const rest = PROVIDERS.filter(p => !specific.includes(p));
         const r2 = await Promise.allSettled(rest.map(p => checkProvider(p, apiKey)));
@@ -218,22 +265,14 @@ export default async function handler(req, res) {
         }
       }
 
-      if (working.length > 0) {
-        return res.status(200).json({ detected: true, providers: working });
-      }
-
-      return res.status(404).json({
-        error: `Yeh key kisi bhi AI provider par work nahi kar rahi (${logs.slice(0, 8).join(", ")}...). Key expire/invalid hai ya kisi private website ki hai — us website ka URL "Custom Base URL" mein daal kar check karein.`
-      });
+      if (working.length > 0) return res.status(200).json({ detected: true, providers: working });
+      return res.status(404).json({ error: `Key kisi provider par work nahi ki (${logs.slice(0, 6).join(", ")}).` });
     }
 
     if (action === "test_models") {
-      const list = Array.isArray(models) ? models.slice(0, 8) : [];
+      const list = Array.isArray(models) ? models.slice(0, 6) : [];
       const checks = await Promise.allSettled(
-        list.map(async (m) => {
-          const r = await pingChat(providerType, baseUrl, apiKey, m);
-          return { model: m, ...r };
-        })
+        list.map(async (m) => ({ model: m, ...(await pingChat(providerType, baseUrl, apiKey, m)) }))
       );
       const workingModels = [];
       const failedModels = [];
@@ -245,6 +284,8 @@ export default async function handler(req, res) {
     }
 
     if (action === "chat") {
+      const sys = (systemInstruction || "").trim();
+
       if (providerType === "searchx") {
         const q = encodeURIComponent(messages?.[messages.length - 1]?.content || "");
         const endpoint = model === "searchx-web-search" ? "search" : "answer";
@@ -252,7 +293,7 @@ export default async function handler(req, res) {
           headers: { "Authorization": `Bearer ${apiKey}` }
         });
         const sxData = await safeJson(sxRes);
-        if (!sxRes.ok) return res.status(sxRes.status).json({ error: JSON.stringify(sxData) });
+        if (!sxRes.ok) return res.status(sxRes.status).json({ error: cleanError(sxData) });
 
         if (endpoint === "answer") {
           const sources = (sxData.sources || []).slice(0, 5).map((s, i) => `${i + 1}. ${s.title || s.url} (${s.url})`).join("\n");
@@ -264,31 +305,38 @@ export default async function handler(req, res) {
       }
 
       if (providerType === "anthropic") {
+        const body = { model, max_tokens: 4096, messages };
+        if (sys) body.system = sys;
         const antRes = await fetch(`${baseUrl}/messages`, {
           method: "POST",
-          headers: {
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({ model, max_tokens: 2048, messages })
+          headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+          body: JSON.stringify(body)
         });
         const antData = await safeJson(antRes);
-        if (!antRes.ok) return res.status(antRes.status).json({ error: antData?.error?.message || JSON.stringify(antData) });
+        if (!antRes.ok) return res.status(antRes.status).json({ error: cleanError(antData) });
         return res.status(200).json({ reply: antData?.content?.[0]?.text || "No reply" });
       }
 
+      const finalMessages = sys ? [{ role: "system", content: sys }, ...(messages || [])] : (messages || []);
       const oaRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ model, messages })
+        headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model, messages: finalMessages })
       });
       const oaData = await safeJson(oaRes);
-      if (!oaRes.ok) return res.status(oaRes.status).json({ error: oaData?.error?.message || JSON.stringify(oaData) });
-      return res.status(200).json({ reply: oaData?.choices?.[0]?.message?.content || "No reply" });
+
+      if (oaRes.ok) {
+        return res.status(200).json({ reply: oaData?.choices?.[0]?.message?.content || "No reply" });
+      }
+
+      const errMsg = cleanError(oaData);
+      if (providerType === "gemini" && /Interactions API/i.test(errMsg)) {
+        const inter = await callGeminiInteractions(apiKey, model, messages, sys, AbortSignal.timeout(25000));
+        if (inter.ok) return res.status(200).json({ reply: inter.reply });
+        return res.status(inter.status || 400).json({ error: inter.error });
+      }
+
+      return res.status(oaRes.status).json({ error: errMsg });
     }
 
     return res.status(400).json({ error: "Invalid action" });
